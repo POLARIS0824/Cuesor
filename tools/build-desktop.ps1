@@ -1,6 +1,14 @@
 param([switch]$Debug)
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$buildKind = if ($Debug) { 'debug' } else { 'release' }
+$stableDirectory = Join-Path $projectRoot "artifacts\bin\$buildKind"
+$stableBinaries = @('Cuesor.exe', 'cuesor-engine.exe') | ForEach-Object { Join-Path $stableDirectory $_ }
+$running = Get-Process Cuesor, cuesor-engine -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and ($stableBinaries -contains $_.Path) }
+if ($running) {
+    throw "Exit Cuesor before rebuilding $stableDirectory; locked by PID $($running.Id -join ', ')."
+}
 $previousCompiler = $env:GPUI_FXC_PATH
 $previousDllTool = $env:CUESOR_DLLTOOL
 $previousPath = $env:PATH
@@ -28,8 +36,6 @@ try {
     & cargo @buildArguments
     if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed.' }
 
-    $buildKind = if ($Debug) { 'debug' } else { 'release' }
-    $stableDirectory = Join-Path $projectRoot "artifacts\bin\$buildKind"
     New-Item -ItemType Directory -Path $stableDirectory -Force | Out-Null
     foreach ($name in @('Cuesor.exe','cuesor-engine.exe')) {
         $source = Join-Path $projectRoot "target\$buildKind\$name"

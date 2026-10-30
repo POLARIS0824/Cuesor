@@ -15,7 +15,7 @@ pwsh -NoProfile -File tools/build-desktop.ps1
 ./artifacts/bin/release/Cuesor.exe
 ```
 
-调试构建使用 `pwsh -NoProfile -File tools/build-desktop.ps1 -Debug`，产物在 `artifacts/bin/debug/Cuesor.exe`。每次构建都会刷新对应的固定目录，`Cuesor.exe` 和后台组件 `cuesor-engine.exe` 始终放在一起，不需要再去 `target/` 或历史发布目录里找。`Cuesor.exe` 的文件属性版本由 `Cargo.toml` 生成，Obsidian 插件的版本在构建时也会校验与桌面端一致。
+调试构建使用 `pwsh -NoProfile -File tools/build-desktop.ps1 -Debug`，产物在 `artifacts/bin/debug/Cuesor.exe`。每次构建都会刷新对应的固定目录，`Cuesor.exe` 和后台组件 `cuesor-engine.exe` 始终放在一起，不需要再去 `target/` 或历史发布目录里找。重建前先退出托盘中正在运行的 Cuesor，否则 Windows 会锁定对应的 exe，脚本会直接报错并停止。`Cuesor.exe` 的文件属性版本由 `Cargo.toml` 生成，Obsidian 插件的版本在构建时也会校验与桌面端一致。
 
 程序自动接入已有和新开的终端会话，无需修改 shell 配置。
 

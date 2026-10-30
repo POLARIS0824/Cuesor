@@ -1,7 +1,7 @@
 {
   "id": "cuesor-obsidian",
   "name": "Cuesor",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "minAppVersion": "0.15.0",
   "description": "Indicates the current IME state (Chinese / English) with a colored caret dot, a transient switch label, and optional caret color. Requires the Cuesor desktop app.",
   "author": "POLARIS",
