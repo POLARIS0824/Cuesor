@@ -131,7 +131,17 @@ export async function findCuesorPath(customPath?: string): Promise<string | null
     }
   }
 
-  // 3. AppCompatFlags Layers registry (populated if Run as Administrator was configured)
+  // 3. Canonical development builds. These win over stale elevation or auto-start registry entries.
+  for (const candidate of [
+    'D:\\Code\\Cuesor\\artifacts\\bin\\release\\Cuesor.exe',
+    'D:\\Code\\Cuesor\\artifacts\\bin\\debug\\Cuesor.exe',
+  ]) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  // 4. AppCompatFlags Layers registry (populated if Run as Administrator was configured)
   if (cp) {
     try {
       const output = await new Promise<string>((resolve) => {
@@ -160,7 +170,7 @@ export async function findCuesorPath(customPath?: string): Promise<string | null
       // ignore
     }
 
-    // 4. Run auto-start registry
+    // 5. Run auto-start registry
     try {
       const runOutput = await new Promise<string>((resolve) => {
         cp.exec(
@@ -189,7 +199,7 @@ export async function findCuesorPath(customPath?: string): Promise<string | null
     }
   }
 
-  // 5. Standard installation folders and shortcuts
+  // 6. Standard installation folders and remaining development builds
   const localAppData = process.env.LOCALAPPDATA || '';
   const appData = process.env.APPDATA || '';
   const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
@@ -201,9 +211,7 @@ export async function findCuesorPath(customPath?: string): Promise<string | null
     path.join(programFiles, 'Cuesor', 'Cuesor.exe'),
     path.join(programFilesX86, 'Cuesor', 'Cuesor.exe'),
     path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Cuesor.lnk'),
-    // Dev paths relative to known repository locations
-    'D:\\Code\\Cuesor\\artifacts\\bin\\release\\Cuesor.exe',
-    'D:\\Code\\Cuesor\\artifacts\\bin\\debug\\Cuesor.exe',
+    // Remaining development builds
     'D:\\Code\\Cuesor\\target\\release\\Cuesor.exe',
     'D:\\Code\\Cuesor\\target\\debug\\Cuesor.exe',
     'D:\\Code\\Cuesor\\artifacts\\Cuesor-portable\\Cuesor.exe',

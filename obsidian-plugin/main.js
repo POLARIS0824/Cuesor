@@ -366,6 +366,14 @@ async function findCuesorPath(customPath) {
     } catch {
     }
   }
+  for (const candidate of [
+    "D:\\Code\\Cuesor\\artifacts\\bin\\release\\Cuesor.exe",
+    "D:\\Code\\Cuesor\\artifacts\\bin\\debug\\Cuesor.exe"
+  ]) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
   if (cp) {
     try {
       const output = await new Promise((resolve) => {
@@ -426,9 +434,7 @@ async function findCuesorPath(customPath) {
     path.join(programFiles, "Cuesor", "Cuesor.exe"),
     path.join(programFilesX86, "Cuesor", "Cuesor.exe"),
     path.join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Cuesor.lnk"),
-    // Dev paths relative to known repository locations
-    "D:\\Code\\Cuesor\\artifacts\\bin\\release\\Cuesor.exe",
-    "D:\\Code\\Cuesor\\artifacts\\bin\\debug\\Cuesor.exe",
+    // Remaining development builds
     "D:\\Code\\Cuesor\\target\\release\\Cuesor.exe",
     "D:\\Code\\Cuesor\\target\\debug\\Cuesor.exe",
     "D:\\Code\\Cuesor\\artifacts\\Cuesor-portable\\Cuesor.exe"
