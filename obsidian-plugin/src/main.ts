@@ -1,18 +1,28 @@
 import { Notice, Plugin } from 'obsidian';
 import { launchCuesor } from './cuesor-locator';
-import { CursorBadgeManager } from './cursor-badge-manager';
 import { CursorColorManager } from './cursor-color-manager';
 import { t } from './i18n';
 import { ImeSensor } from './ime-sensor';
+import { IndicatorOverlay } from './indicator-overlay';
 import { CuesorSettingTab } from './settings-tab';
 import { StateStore } from './state-store';
-import { CuesorPluginSettings, DEFAULT_SETTINGS, IndicatorMode } from './types';
+import {
+  clampNumber,
+  CuesorPluginSettings,
+  DEFAULT_SETTINGS,
+  IndicatorMode,
+  isDotShape,
+  isIndicatorMode,
+} from './types';
 
 function cloneDefaults(): CuesorPluginSettings {
   return {
     indicatorMode: DEFAULT_SETTINGS.indicatorMode,
     colors: { ...DEFAULT_SETTINGS.colors },
-    badge: { ...DEFAULT_SETTINGS.badge },
+    dot: { ...DEFAULT_SETTINGS.dot },
+    label: { ...DEFAULT_SETTINGS.label },
+    behavior: { ...DEFAULT_SETTINGS.behavior },
+    corner: { ...DEFAULT_SETTINGS.corner },
     bridge: { ...DEFAULT_SETTINGS.bridge },
   };
 }
@@ -25,19 +35,11 @@ function nonEmptyText(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
 }
 
-function finiteNumber(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-}
-
-function isIndicatorMode(value: unknown): value is IndicatorMode {
-  return value === 'both' || value === 'color' || value === 'badge' || value === 'none';
-}
-
 export default class CuesorPlugin extends Plugin {
   public settings: CuesorPluginSettings = cloneDefaults();
   public store!: StateStore;
   public colorManager!: CursorColorManager;
-  public badgeManager!: CursorBadgeManager;
+  public overlay!: IndicatorOverlay;
   public sensor!: ImeSensor;
 
   public async onload(): Promise<void> {
@@ -45,39 +47,28 @@ export default class CuesorPlugin extends Plugin {
 
     this.store = new StateStore(this.settings);
     this.colorManager = new CursorColorManager();
-    this.badgeManager = new CursorBadgeManager(this.app);
+    this.overlay = new IndicatorOverlay(this.app, this.store);
     this.sensor = new ImeSensor(this.store);
 
     this.colorManager.initialize();
-    this.badgeManager.initialize();
+    this.overlay.initialize();
 
     // Subscribe visual renderers to state changes
     this.register(
       this.store.subscribe((snapshot) => {
         this.colorManager.render(snapshot);
-        this.badgeManager.render(snapshot);
+        this.overlay.render(snapshot);
       })
     );
 
     this.sensor.initialize();
-
-    // Register editor and layout tracking events
-    this.registerInterval(window.setInterval(() => this.badgeManager.scheduleUpdate(), 80));
-    this.registerDomEvent(document, 'scroll', () => this.badgeManager.scheduleUpdate(), true);
-    this.registerDomEvent(document, 'focusin', () => this.badgeManager.scheduleUpdate());
-    this.registerDomEvent(document, 'focusout', () => this.badgeManager.hide());
-    this.registerDomEvent(window, 'blur', () => this.badgeManager.hide());
-    this.registerDomEvent(window, 'resize', () => this.badgeManager.scheduleUpdate());
-
-    this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.badgeManager.scheduleUpdate()));
-    this.registerEvent(this.app.workspace.on('editor-change', () => this.badgeManager.scheduleUpdate()));
 
     // Register user commands
     this.addCommand({
       id: 'toggle-indicator-mode',
       name: t('command_toggle_indicator_mode'),
       callback: () => {
-        const modes: IndicatorMode[] = ['both', 'color', 'badge', 'none'];
+        const modes: IndicatorMode[] = ['dot', 'color', 'both', 'none'];
         const nextIdx = (modes.indexOf(this.settings.indicatorMode) + 1) % modes.length;
         this.settings.indicatorMode = modes[nextIdx];
         this.saveSettings();
@@ -163,7 +154,7 @@ export default class CuesorPlugin extends Plugin {
   public onunload(): void {
     this.sensor.destroy();
     this.colorManager.destroy();
-    this.badgeManager.destroy();
+    this.overlay.destroy();
   }
 
   public async loadSettings(): Promise<void> {
@@ -174,7 +165,9 @@ export default class CuesorPlugin extends Plugin {
       return;
     }
 
-    if (isIndicatorMode(loaded.indicatorMode)) {
+    if (loaded.indicatorMode === 'badge') {
+      settings.indicatorMode = 'dot';
+    } else if (isIndicatorMode(loaded.indicatorMode)) {
       settings.indicatorMode = loaded.indicatorMode;
     }
 
@@ -189,13 +182,70 @@ export default class CuesorPlugin extends Plugin {
         nonEmptyText(colors.en) ?? nonEmptyText(colors.enLight) ?? settings.colors.en;
     }
 
+    const dot = asRecord(loaded.dot);
+    if (dot) {
+      settings.dot.sizePx = clampNumber(dot.sizePx, settings.dot.sizePx, 2, 24, true);
+      settings.dot.offsetX = clampNumber(dot.offsetX, settings.dot.offsetX, -32, 32, true);
+      settings.dot.offsetY = clampNumber(dot.offsetY, settings.dot.offsetY, -32, 32, true);
+      if (isDotShape(dot.zhShape)) {
+        settings.dot.zhShape = dot.zhShape;
+      }
+      if (isDotShape(dot.enShape)) {
+        settings.dot.enShape = dot.enShape;
+      }
+      settings.dot.idleOpacity = clampNumber(dot.idleOpacity, settings.dot.idleOpacity, 0, 1);
+      settings.dot.typingOpacity = clampNumber(
+        dot.typingOpacity,
+        settings.dot.typingOpacity,
+        0,
+        1
+      );
+    }
+
+    const label = asRecord(loaded.label);
     const badge = asRecord(loaded.badge);
-    if (badge) {
-      settings.badge.textZh = nonEmptyText(badge.textZh) ?? settings.badge.textZh;
-      settings.badge.textEn = nonEmptyText(badge.textEn) ?? settings.badge.textEn;
-      settings.badge.textUnknown = nonEmptyText(badge.textUnknown) ?? settings.badge.textUnknown;
-      settings.badge.offsetX = finiteNumber(badge.offsetX, settings.badge.offsetX);
-      settings.badge.offsetY = finiteNumber(badge.offsetY, settings.badge.offsetY);
+    if (label) {
+      settings.label.durationMs = clampNumber(
+        label.durationMs,
+        settings.label.durationMs,
+        0,
+        5000,
+        true
+      );
+      settings.label.offsetX = clampNumber(label.offsetX, settings.label.offsetX, -32, 64, true);
+      settings.label.offsetY = clampNumber(label.offsetY, settings.label.offsetY, -64, 32, true);
+    }
+    settings.label.textZh =
+      nonEmptyText(label?.textZh) ?? nonEmptyText(badge?.textZh) ?? settings.label.textZh;
+    settings.label.textEn =
+      nonEmptyText(label?.textEn) ?? nonEmptyText(badge?.textEn) ?? settings.label.textEn;
+
+    const behavior = asRecord(loaded.behavior);
+    if (behavior) {
+      settings.behavior.typingIdleMs = clampNumber(
+        behavior.typingIdleMs,
+        settings.behavior.typingIdleMs,
+        0,
+        5000,
+        true
+      );
+      if (typeof behavior.hideDuringComposition === 'boolean') {
+        settings.behavior.hideDuringComposition = behavior.hideDuringComposition;
+      }
+    }
+
+    const corner = asRecord(loaded.corner);
+    if (corner) {
+      if (typeof corner.enabled === 'boolean') {
+        settings.corner.enabled = corner.enabled;
+      }
+      settings.corner.durationMs = clampNumber(
+        corner.durationMs,
+        settings.corner.durationMs,
+        0,
+        10000,
+        true
+      );
     }
 
     const bridge = asRecord(loaded.bridge);

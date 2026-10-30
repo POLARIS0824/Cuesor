@@ -33,7 +33,7 @@ var import_obsidian3 = require("obsidian");
 // src/i18n/locales/en.ts
 var en = {
   // Commands
-  command_toggle_indicator_mode: "Toggle indicator mode (Color / Badge / Both / Disabled)",
+  command_toggle_indicator_mode: "Toggle indicator mode (Dot / Color / Both / Disabled)",
   command_launch_cuesor: "Launch Cuesor desktop app",
   command_reconnect_bridge: "Reconnect to Cuesor desktop",
   // Notices
@@ -50,9 +50,11 @@ var en = {
   notice_reconnecting: "Reconnecting to Cuesor...",
   // Settings tab headers
   settings_title: "Cuesor - Cursor & IME Status Indicator",
-  settings_group_core: "Indicator Mode",
-  settings_group_color: "Cursor Color Settings",
-  settings_group_badge: "Floating Badge Settings",
+  settings_group_color: "Caret Color Settings",
+  settings_group_dot: "Caret Dot Settings",
+  settings_group_label: "Switch Label Settings",
+  settings_group_behavior: "Typing Behavior",
+  settings_group_corner: "Corner Fallback Chip",
   settings_group_bridge: "Desktop Bridge Settings",
   // Status card
   status_title_connected: "Cuesor Desktop: Connected",
@@ -65,10 +67,10 @@ var en = {
   status_no_path_found: "Cuesor installation path was not detected automatically. You can specify it manually in advanced settings below, or start Cuesor manually.",
   // Core settings
   setting_indicator_mode_name: "Indicator display mode",
-  setting_indicator_mode_desc: "Choose to indicate Chinese/English input mode with cursor color, floating text badge, or both.",
-  setting_indicator_mode_both: "Both cursor color and badge",
-  setting_indicator_mode_color: "Cursor color only",
-  setting_indicator_mode_badge: "Floating badge only",
+  setting_indicator_mode_desc: "Choose how to indicate Chinese/English input mode: a caret dot with a transient label, the caret color, or both.",
+  setting_indicator_mode_dot: "Caret dot with switch label",
+  setting_indicator_mode_color: "Caret color only",
+  setting_indicator_mode_both: "Dot and caret color",
   setting_indicator_mode_none: "Disable indicator",
   // Color settings
   setting_sync_cuesor_name: "Sync with Cuesor colors",
@@ -77,16 +79,50 @@ var en = {
   setting_swatch_en: "English mode: {color}",
   setting_btn_refresh_colors: "Reload colors from Cuesor",
   setting_custom_zh_name: "Custom Chinese mode color",
-  setting_custom_zh_desc: "Caret and badge color when in Chinese IME mode.",
+  setting_custom_zh_desc: "Caret and dot color when in Chinese IME mode.",
   setting_custom_en_name: "Custom English mode color",
-  setting_custom_en_desc: "Caret and badge color when in English IME mode.",
-  // Badge settings
-  setting_badge_zh_name: "Chinese badge text",
-  setting_badge_zh_desc: "Text displayed on the floating badge in Chinese mode.",
-  setting_badge_zh_placeholder: "\u4E2D",
-  setting_badge_en_name: "English badge text",
-  setting_badge_en_desc: "Text displayed on the floating badge in English mode.",
-  setting_badge_en_placeholder: "EN",
+  setting_custom_en_desc: "Caret and dot color when in English IME mode.",
+  // Dot settings
+  setting_dot_size_name: "Dot size",
+  setting_dot_size_desc: "Dot diameter in pixels.",
+  setting_dot_offset_x_name: "Dot horizontal offset",
+  setting_dot_offset_x_desc: "Offset from the caret left edge, in pixels.",
+  setting_dot_offset_y_name: "Dot vertical offset",
+  setting_dot_offset_y_desc: "Offset from the caret bottom, in pixels.",
+  setting_dot_zh_shape_name: "Chinese mode shape",
+  setting_dot_zh_shape_desc: "Shape of the dot in Chinese mode.",
+  setting_dot_en_shape_name: "English mode shape",
+  setting_dot_en_shape_desc: "Shape of the dot in English mode.",
+  setting_dot_idle_opacity_name: "Idle opacity",
+  setting_dot_idle_opacity_desc: "Dot opacity when the caret is idle.",
+  setting_dot_typing_opacity_name: "Typing opacity",
+  setting_dot_typing_opacity_desc: "Dot opacity while typing.",
+  shape_circle: "Circle",
+  shape_square: "Square",
+  shape_diamond: "Diamond",
+  // Label settings
+  setting_label_duration_name: "Label duration",
+  setting_label_duration_desc: "How long the label stays visible after a mode switch, in milliseconds.",
+  setting_label_offset_x_name: "Label horizontal offset",
+  setting_label_offset_x_desc: "Offset from the caret left edge, in pixels.",
+  setting_label_offset_y_name: "Label vertical offset",
+  setting_label_offset_y_desc: "Offset above the caret; the label flips below when it would leave the editor.",
+  setting_label_zh_name: "Chinese label text",
+  setting_label_zh_desc: "Text shown after switching to Chinese mode.",
+  setting_label_zh_placeholder: "\u4E2D",
+  setting_label_en_name: "English label text",
+  setting_label_en_desc: "Text shown after switching to English mode.",
+  setting_label_en_placeholder: "EN",
+  // Behavior settings
+  setting_typing_idle_name: "Typing idle delay",
+  setting_typing_idle_desc: "How long after the last keystroke the dot returns to idle opacity, in milliseconds.",
+  setting_hide_composition_name: "Hide during IME composition",
+  setting_hide_composition_desc: "Hide the dot and label while the candidate window is open.",
+  // Corner settings
+  setting_corner_enabled_name: "Corner chip",
+  setting_corner_enabled_desc: "Show a small chip in the bottom-right corner when the caret cannot be located during a mode switch.",
+  setting_corner_duration_name: "Corner chip duration",
+  setting_corner_duration_desc: "How long the corner chip stays visible, in milliseconds.",
   // Bridge settings
   setting_cuesor_path_name: "Custom Cuesor executable path",
   setting_cuesor_path_desc: "If Cuesor.exe was not detected automatically, enter its full absolute path here.",
@@ -101,7 +137,7 @@ var en = {
 // src/i18n/locales/zh-cn.ts
 var zhCn = {
   // Commands
-  command_toggle_indicator_mode: "\u5207\u6362\u6307\u793A\u6A21\u5F0F (Color / Badge / Both / Disabled)",
+  command_toggle_indicator_mode: "\u5207\u6362\u6307\u793A\u6A21\u5F0F (\u5706\u70B9 / \u5149\u6807\u989C\u8272 / \u4E24\u8005 / \u7981\u7528)",
   command_launch_cuesor: "\u542F\u52A8 Cuesor \u684C\u9762\u7AEF",
   command_reconnect_bridge: "\u91CD\u65B0\u8FDE\u63A5 Cuesor \u684C\u9762\u7AEF",
   // Notices
@@ -118,9 +154,11 @@ var zhCn = {
   notice_reconnecting: "\u6B63\u5728\u91CD\u65B0\u5C1D\u8BD5\u8FDE\u63A5 Cuesor...",
   // Settings tab headers
   settings_title: "Cuesor - \u5149\u6807\u4E0E\u8F93\u5165\u6CD5\u72B6\u6001\u6307\u793A\u5668",
-  settings_group_core: "\u6307\u793A\u5668\u663E\u793A\u6A21\u5F0F",
   settings_group_color: "\u5149\u6807\u914D\u8272\u8BBE\u7F6E",
-  settings_group_badge: "\u6D6E\u52A8\u5FBD\u6807\u8BBE\u7F6E",
+  settings_group_dot: "\u5149\u6807\u5706\u70B9\u8BBE\u7F6E",
+  settings_group_label: "\u5207\u6362\u6807\u7B7E\u8BBE\u7F6E",
+  settings_group_behavior: "\u8F93\u5165\u884C\u4E3A",
+  settings_group_corner: "\u89D2\u843D\u63D0\u793A",
   settings_group_bridge: "\u684C\u9762\u7AEF\u6865\u63A5\u8BBE\u7F6E",
   // Status card
   status_title_connected: "Cuesor \u684C\u9762\u7AEF\uFF1A\u5DF2\u8FDE\u63A5",
@@ -133,10 +171,10 @@ var zhCn = {
   status_no_path_found: "\u672A\u81EA\u52A8\u68C0\u6D4B\u5230 Cuesor \u5B89\u88C5\u8DEF\u5F84\u3002\u53EF\u5728\u4E0B\u65B9\u9AD8\u7EA7\u8BBE\u7F6E\u4E2D\u624B\u52A8\u6307\u5B9A\u8DEF\u5F84\uFF0C\u6216\u624B\u52A8\u8FD0\u884C Cuesor\u3002",
   // Core settings
   setting_indicator_mode_name: "\u6307\u793A\u5668\u663E\u793A\u6A21\u5F0F",
-  setting_indicator_mode_desc: "\u9009\u62E9\u901A\u8FC7\u5149\u6807\u989C\u8272\u3001\u6D6E\u52A8\u6587\u5B57\u5FBD\u6807\u6216\u4E24\u8005\u5171\u540C\u6307\u793A\u4E2D\u82F1\u6587\u8F93\u5165\u72B6\u6001\u3002",
-  setting_indicator_mode_both: "\u540C\u65F6\u663E\u793A\u5149\u6807\u989C\u8272\u4E0E\u5FBD\u6807",
-  setting_indicator_mode_color: "\u4EC5\u663E\u793A\u5149\u6807\u989C\u8272",
-  setting_indicator_mode_badge: "\u4EC5\u663E\u793A\u6D6E\u52A8\u5FBD\u6807",
+  setting_indicator_mode_desc: "\u9009\u62E9\u6307\u793A\u4E2D\u82F1\u6587\u8F93\u5165\u72B6\u6001\u7684\u65B9\u5F0F\uFF1A\u5149\u6807\u5706\u70B9\u4E0E\u5207\u6362\u6807\u7B7E\u3001\u5149\u6807\u989C\u8272\uFF0C\u6216\u4E24\u8005\u540C\u65F6\u3002",
+  setting_indicator_mode_dot: "\u5149\u6807\u5706\u70B9\u4E0E\u5207\u6362\u6807\u7B7E",
+  setting_indicator_mode_color: "\u4EC5\u5149\u6807\u989C\u8272",
+  setting_indicator_mode_both: "\u5706\u70B9\u4E0E\u5149\u6807\u989C\u8272",
   setting_indicator_mode_none: "\u7981\u7528\u6307\u793A\u5668",
   // Color settings
   setting_sync_cuesor_name: "\u8DDF\u968F Cuesor \u914D\u8272",
@@ -145,16 +183,50 @@ var zhCn = {
   setting_swatch_en: "\u82F1\u6587\u6A21\u5F0F\uFF1A{color}",
   setting_btn_refresh_colors: "\u4ECE Cuesor \u91CD\u65B0\u8BFB\u53D6\u914D\u8272",
   setting_custom_zh_name: "\u81EA\u5B9A\u4E49\u4E2D\u6587\u6A21\u5F0F\u989C\u8272",
-  setting_custom_zh_desc: "\u5728\u4E2D\u6587\u8F93\u5165\u6CD5\u72B6\u6001\u4E0B\u5149\u6807\u4E0E\u6307\u793A\u5668\u5FBD\u6807\u4F7F\u7528\u7684\u989C\u8272\u3002",
+  setting_custom_zh_desc: "\u4E2D\u6587\u8F93\u5165\u72B6\u6001\u4E0B\u5149\u6807\u4E0E\u5706\u70B9\u4F7F\u7528\u7684\u989C\u8272\u3002",
   setting_custom_en_name: "\u81EA\u5B9A\u4E49\u82F1\u6587\u6A21\u5F0F\u989C\u8272",
-  setting_custom_en_desc: "\u5728\u82F1\u6587\u8F93\u5165\u6CD5\u72B6\u6001\u4E0B\u5149\u6807\u4E0E\u6307\u793A\u5668\u5FBD\u6807\u4F7F\u7528\u7684\u989C\u8272\u3002",
-  // Badge settings
-  setting_badge_zh_name: "\u4E2D\u6587\u72B6\u6001\u5FBD\u6807\u6587\u672C",
-  setting_badge_zh_desc: "\u5904\u4E8E\u4E2D\u6587\u8F93\u5165\u72B6\u6001\u65F6\u6D6E\u52A8\u5FBD\u6807\u663E\u793A\u7684\u6587\u5B57\u3002",
-  setting_badge_zh_placeholder: "\u4E2D",
-  setting_badge_en_name: "\u82F1\u6587\u72B6\u6001\u5FBD\u6807\u6587\u672C",
-  setting_badge_en_desc: "\u5904\u4E8E\u82F1\u6587\u8F93\u5165\u72B6\u6001\u65F6\u6D6E\u52A8\u5FBD\u6807\u663E\u793A\u7684\u6587\u5B57\u3002",
-  setting_badge_en_placeholder: "EN",
+  setting_custom_en_desc: "\u82F1\u6587\u8F93\u5165\u72B6\u6001\u4E0B\u5149\u6807\u4E0E\u5706\u70B9\u4F7F\u7528\u7684\u989C\u8272\u3002",
+  // Dot settings
+  setting_dot_size_name: "\u5706\u70B9\u5927\u5C0F",
+  setting_dot_size_desc: "\u5706\u70B9\u76F4\u5F84\uFF08\u50CF\u7D20\uFF09\u3002",
+  setting_dot_offset_x_name: "\u5706\u70B9\u6C34\u5E73\u504F\u79FB",
+  setting_dot_offset_x_desc: "\u76F8\u5BF9\u5149\u6807\u5DE6\u7F18\u7684\u504F\u79FB\uFF08\u50CF\u7D20\uFF09\u3002",
+  setting_dot_offset_y_name: "\u5706\u70B9\u5782\u76F4\u504F\u79FB",
+  setting_dot_offset_y_desc: "\u76F8\u5BF9\u5149\u6807\u5E95\u90E8\u7684\u504F\u79FB\uFF08\u50CF\u7D20\uFF09\u3002",
+  setting_dot_zh_shape_name: "\u4E2D\u6587\u72B6\u6001\u5F62\u72B6",
+  setting_dot_zh_shape_desc: "\u4E2D\u6587\u72B6\u6001\u4E0B\u5706\u70B9\u7684\u5F62\u72B6\u3002",
+  setting_dot_en_shape_name: "\u82F1\u6587\u72B6\u6001\u5F62\u72B6",
+  setting_dot_en_shape_desc: "\u82F1\u6587\u72B6\u6001\u4E0B\u5706\u70B9\u7684\u5F62\u72B6\u3002",
+  setting_dot_idle_opacity_name: "\u7A7A\u95F2\u4E0D\u900F\u660E\u5EA6",
+  setting_dot_idle_opacity_desc: "\u5149\u6807\u7A7A\u95F2\u65F6\u5706\u70B9\u7684\u4E0D\u900F\u660E\u5EA6\u3002",
+  setting_dot_typing_opacity_name: "\u8F93\u5165\u4E0D\u900F\u660E\u5EA6",
+  setting_dot_typing_opacity_desc: "\u8F93\u5165\u65F6\u5706\u70B9\u7684\u4E0D\u900F\u660E\u5EA6\u3002",
+  shape_circle: "\u5706\u5F62",
+  shape_square: "\u65B9\u5F62",
+  shape_diamond: "\u83F1\u5F62",
+  // Label settings
+  setting_label_duration_name: "\u6807\u7B7E\u663E\u793A\u65F6\u957F",
+  setting_label_duration_desc: "\u6A21\u5F0F\u5207\u6362\u540E\u6807\u7B7E\u4FDD\u6301\u53EF\u89C1\u7684\u65F6\u957F\uFF08\u6BEB\u79D2\uFF09\u3002",
+  setting_label_offset_x_name: "\u6807\u7B7E\u6C34\u5E73\u504F\u79FB",
+  setting_label_offset_x_desc: "\u76F8\u5BF9\u5149\u6807\u5DE6\u7F18\u7684\u504F\u79FB\uFF08\u50CF\u7D20\uFF09\u3002",
+  setting_label_offset_y_name: "\u6807\u7B7E\u5782\u76F4\u504F\u79FB",
+  setting_label_offset_y_desc: "\u76F8\u5BF9\u5149\u6807\u4E0A\u65B9\u7684\u504F\u79FB\uFF1B\u8D85\u51FA\u7F16\u8F91\u5668\u65F6\u6807\u7B7E\u4F1A\u7FFB\u8F6C\u5230\u4E0B\u65B9\u3002",
+  setting_label_zh_name: "\u4E2D\u6587\u6807\u7B7E\u6587\u672C",
+  setting_label_zh_desc: "\u5207\u6362\u5230\u4E2D\u6587\u72B6\u6001\u540E\u663E\u793A\u7684\u6587\u5B57\u3002",
+  setting_label_zh_placeholder: "\u4E2D",
+  setting_label_en_name: "\u82F1\u6587\u6807\u7B7E\u6587\u672C",
+  setting_label_en_desc: "\u5207\u6362\u5230\u82F1\u6587\u72B6\u6001\u540E\u663E\u793A\u7684\u6587\u5B57\u3002",
+  setting_label_en_placeholder: "EN",
+  // Behavior settings
+  setting_typing_idle_name: "\u8F93\u5165\u7A7A\u95F2\u5EF6\u8FDF",
+  setting_typing_idle_desc: "\u6700\u540E\u4E00\u6B21\u6309\u952E\u540E\u5706\u70B9\u6062\u590D\u7A7A\u95F2\u4E0D\u900F\u660E\u5EA6\u7684\u7B49\u5F85\u65F6\u95F4\uFF08\u6BEB\u79D2\uFF09\u3002",
+  setting_hide_composition_name: "\u8F93\u5165\u6CD5\u7EC4\u5408\u671F\u95F4\u9690\u85CF",
+  setting_hide_composition_desc: "\u5019\u9009\u7A97\u6253\u5F00\u65F6\u9690\u85CF\u5706\u70B9\u4E0E\u6807\u7B7E\u3002",
+  // Corner settings
+  setting_corner_enabled_name: "\u89D2\u843D\u63D0\u793A",
+  setting_corner_enabled_desc: "\u6A21\u5F0F\u5207\u6362\u65F6\u82E5\u65E0\u6CD5\u5B9A\u4F4D\u5149\u6807\uFF0C\u5728\u7A97\u53E3\u53F3\u4E0B\u89D2\u663E\u793A\u4E00\u4E2A\u5C0F\u63D0\u793A\u3002",
+  setting_corner_duration_name: "\u89D2\u843D\u63D0\u793A\u65F6\u957F",
+  setting_corner_duration_desc: "\u89D2\u843D\u63D0\u793A\u4FDD\u6301\u53EF\u89C1\u7684\u65F6\u957F\uFF08\u6BEB\u79D2\uFF09\u3002",
   // Bridge settings
   setting_cuesor_path_name: "Cuesor \u81EA\u5B9A\u4E49\u53EF\u6267\u884C\u6587\u4EF6\u8DEF\u5F84",
   setting_cuesor_path_desc: "\u82E5\u672A\u80FD\u81EA\u52A8\u68C0\u6D4B\u5230 Cuesor.exe\uFF0C\u53EF\u5728\u6B64\u8F93\u5165\u5176\u5B8C\u6574\u7EDD\u5BF9\u8DEF\u5F84\u3002",
@@ -389,173 +461,6 @@ async function launchCuesor(executablePath) {
   });
 }
 
-// src/cursor-badge-manager.ts
-var import_obsidian = require("obsidian");
-var CursorBadgeManager = class {
-  constructor(app) {
-    this.badgeEl = null;
-    this.latestSnapshot = null;
-    this.frame = null;
-    this.destroyed = false;
-    this.lastLabel = null;
-    this.lastMode = null;
-    this.badgeWidth = 0;
-    this.badgeHeight = 0;
-    this.lastLeft = Number.NaN;
-    this.lastTop = Number.NaN;
-    this.app = app;
-  }
-  initialize() {
-    if (!this.badgeEl) {
-      this.badgeEl = document.createElement("div");
-      this.badgeEl.id = "cuesor-cursor-badge";
-      this.badgeEl.setAttribute("aria-hidden", "true");
-      document.body.appendChild(this.badgeEl);
-    }
-  }
-  render(snapshot) {
-    if (this.destroyed) {
-      return;
-    }
-    this.latestSnapshot = snapshot;
-    this.updatePosition();
-  }
-  scheduleUpdate() {
-    if (this.destroyed || this.frame !== null) {
-      return;
-    }
-    this.frame = window.requestAnimationFrame(() => {
-      this.frame = null;
-      this.updatePosition();
-    });
-  }
-  updatePosition() {
-    if (this.destroyed) {
-      return;
-    }
-    if (!this.badgeEl) {
-      this.initialize();
-    }
-    if (!this.badgeEl || !this.latestSnapshot) {
-      return;
-    }
-    const { mode, settings } = this.latestSnapshot;
-    const { indicatorMode, badge } = settings;
-    const isBadgeEnabled = indicatorMode === "badge" || indicatorMode === "both";
-    if (!isBadgeEnabled) {
-      this.hide();
-      return;
-    }
-    if (typeof document.hasFocus === "function" && !document.hasFocus()) {
-      this.hide();
-      return;
-    }
-    if (!this.app.workspace || typeof this.app.workspace.getActiveViewOfType !== "function") {
-      this.hide();
-      return;
-    }
-    const activeView = this.app.workspace.getActiveViewOfType(import_obsidian.MarkdownView);
-    if (!activeView || activeView.getMode() !== "source") {
-      this.hide();
-      return;
-    }
-    const editor = activeView.editor;
-    const contentEl = activeView.containerEl.querySelector(".cm-content");
-    const cm = editor.cm || contentEl?.cmView?.view;
-    if (!cm || typeof cm.coordsAtPos !== "function") {
-      this.hide();
-      return;
-    }
-    if (!cm.hasFocus) {
-      this.hide();
-      return;
-    }
-    try {
-      const cursor = editor.getCursor();
-      const offset = editor.posToOffset(cursor);
-      const caret = cm.coordsAtPos(offset);
-      if (!caret) {
-        this.hide();
-        return;
-      }
-      const viewport = cm.scrollDOM.getBoundingClientRect();
-      const containerBounds = activeView.containerEl.getBoundingClientRect();
-      const clip = {
-        left: Math.max(viewport.left, containerBounds.left, 0),
-        top: Math.max(viewport.top, containerBounds.top, 0),
-        right: Math.min(viewport.right, containerBounds.right, window.innerWidth),
-        bottom: Math.min(viewport.bottom, containerBounds.bottom, window.innerHeight)
-      };
-      if (caret.left < clip.left || caret.left > clip.right || caret.bottom < clip.top || caret.top > clip.bottom) {
-        this.hide();
-        return;
-      }
-      let labelText;
-      switch (mode) {
-        case "zh":
-          labelText = badge.textZh;
-          break;
-        case "en":
-          labelText = badge.textEn;
-          break;
-        case "unknown":
-        default:
-          labelText = badge.textUnknown;
-          break;
-      }
-      if (this.badgeEl.style.display !== "block") {
-        this.badgeEl.style.display = "block";
-      }
-      if (labelText !== this.lastLabel) {
-        this.badgeEl.textContent = labelText;
-        this.lastLabel = labelText;
-        this.badgeWidth = 0;
-        this.badgeHeight = 0;
-      }
-      if (mode !== this.lastMode) {
-        this.badgeEl.setAttribute("data-mode", mode);
-        this.lastMode = mode;
-      }
-      const badgeWidth = this.badgeWidth || (this.badgeWidth = this.badgeEl.offsetWidth || 30);
-      const badgeHeight = this.badgeHeight || (this.badgeHeight = this.badgeEl.offsetHeight || 18);
-      let x = caret.left + badge.offsetX;
-      x = Math.max(clip.left, Math.min(x, clip.right - badgeWidth));
-      let y = caret.bottom + badge.offsetY;
-      if (y + badgeHeight > clip.bottom && caret.top - badgeHeight - badge.offsetY >= clip.top) {
-        y = caret.top - badgeHeight - badge.offsetY;
-      } else {
-        y = Math.max(clip.top, Math.min(y, clip.bottom - badgeHeight));
-      }
-      const left = Math.round(x);
-      const top = Math.round(y);
-      if (left !== this.lastLeft || top !== this.lastTop) {
-        this.badgeEl.style.left = `${left}px`;
-        this.badgeEl.style.top = `${top}px`;
-        this.lastLeft = left;
-        this.lastTop = top;
-      }
-    } catch {
-      this.hide();
-    }
-  }
-  hide() {
-    if (this.badgeEl && this.badgeEl.style.display !== "none") {
-      this.badgeEl.style.display = "none";
-    }
-  }
-  destroy() {
-    this.destroyed = true;
-    if (this.frame !== null) {
-      window.cancelAnimationFrame(this.frame);
-      this.frame = null;
-    }
-    if (this.badgeEl && this.badgeEl.parentNode) {
-      this.badgeEl.parentNode.removeChild(this.badgeEl);
-    }
-    this.badgeEl = null;
-  }
-};
-
 // src/cursor-color-manager.ts
 var CursorColorManager = class {
   constructor() {
@@ -578,9 +483,10 @@ var CursorColorManager = class {
     const { mode, settings, cuesorColors } = snapshot;
     const { indicatorMode, colors } = settings;
     const isColorEnabled = indicatorMode === "color" || indicatorMode === "both";
-    const isBadgeEnabled = indicatorMode === "badge" || indicatorMode === "both";
-    if (!isColorEnabled && !isBadgeEnabled) {
-      this.styleEl.textContent = "";
+    if (!isColorEnabled) {
+      if (this.styleEl.textContent !== "") {
+        this.styleEl.textContent = "";
+      }
       return;
     }
     const effectiveZh = colors.syncWithCuesor ? cuesorColors.zh : colors.zh || cuesorColors.zh;
@@ -598,30 +504,16 @@ var CursorColorManager = class {
         activeColor = "var(--text-accent, #705dcf)";
         break;
     }
-    const rules = [
-      "/* Cuesor cursor & badge styling */"
-    ];
-    if (isBadgeEnabled) {
-      rules.push(
-        ":root {",
-        `  --cuesor-badge-bg-zh: ${effectiveZh};`,
-        `  --cuesor-badge-bg-en: ${effectiveEn};`,
-        "}"
-      );
-    }
-    if (isColorEnabled) {
-      rules.push(
-        ".markdown-source-view.mod-cm6 .cm-content,",
-        ".markdown-source-view.mod-cm6 .cm-line {",
-        `  caret-color: ${activeColor} !important;`,
-        "}",
-        ".cm-editor .cm-cursor {",
-        `  border-left-color: ${activeColor} !important;`,
-        "  border-left-width: 2px !important;",
-        "}"
-      );
-    }
-    const css = rules.join("\n");
+    const css = [
+      ".markdown-source-view.mod-cm6 .cm-content,",
+      ".markdown-source-view.mod-cm6 .cm-line {",
+      `  caret-color: ${activeColor} !important;`,
+      "}",
+      ".cm-editor .cm-cursor {",
+      `  border-left-color: ${activeColor} !important;`,
+      "  border-left-width: 2px !important;",
+      "}"
+    ].join("\n");
     if (this.styleEl.textContent !== css) {
       this.styleEl.textContent = css;
     }
@@ -644,17 +536,47 @@ var DEFAULT_SETTINGS = {
     zh: "#F76B15",
     en: "#0090FF"
   },
-  badge: {
-    textZh: "\u4E2D",
-    textEn: "EN",
-    textUnknown: "?",
+  dot: {
+    sizePx: 8,
+    offsetX: 2,
+    offsetY: 1,
+    zhShape: "circle",
+    enShape: "square",
+    idleOpacity: 0.9,
+    typingOpacity: 0.35
+  },
+  label: {
+    durationMs: 800,
     offsetX: 8,
-    offsetY: 3
+    offsetY: -22,
+    textZh: "\u4E2D",
+    textEn: "EN"
+  },
+  behavior: {
+    typingIdleMs: 400,
+    hideDuringComposition: true
+  },
+  corner: {
+    enabled: true,
+    durationMs: 1200
   },
   bridge: {
     cuesorPath: ""
   }
 };
+function isIndicatorMode(value) {
+  return value === "dot" || value === "color" || value === "both" || value === "none";
+}
+function isDotShape(value) {
+  return value === "circle" || value === "square" || value === "diamond";
+}
+function clampNumber(value, fallback, min, max, integer = false) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return fallback;
+  }
+  const clamped = Math.min(max, Math.max(min, integer ? Math.round(value) : value));
+  return integer ? Math.round(clamped) : clamped;
+}
 
 // src/ime-sensor.ts
 var RECONNECT_DELAY_MS = 5e3;
@@ -765,6 +687,419 @@ var ImeSensor = class {
   }
 };
 
+// src/caret-geometry.ts
+var import_obsidian = require("obsidian");
+function isFiniteRect(rect) {
+  return Number.isFinite(rect.left) && Number.isFinite(rect.top) && Number.isFinite(rect.right) && Number.isFinite(rect.bottom);
+}
+function readCaretAnchor(app) {
+  try {
+    if (!app.workspace || typeof app.workspace.getActiveViewOfType !== "function") {
+      return null;
+    }
+    const view = app.workspace.getActiveViewOfType(import_obsidian.MarkdownView);
+    if (!view || view.getMode() !== "source") {
+      return null;
+    }
+    const editor = view.editor;
+    if (typeof editor.getCursor !== "function" || typeof editor.posToOffset !== "function") {
+      return null;
+    }
+    const contentEl = view.containerEl.querySelector(".cm-content");
+    const cm = editor.cm ?? contentEl?.cmView?.view;
+    if (!cm || typeof cm.coordsAtPos !== "function" || !cm.scrollDOM || typeof cm.scrollDOM.getBoundingClientRect !== "function" || !cm.hasFocus) {
+      return null;
+    }
+    const offset = editor.posToOffset(editor.getCursor());
+    const caret = cm.coordsAtPos(offset);
+    if (!caret || !isFiniteRect(caret)) {
+      return null;
+    }
+    const viewport = cm.scrollDOM.getBoundingClientRect();
+    const container = view.containerEl.getBoundingClientRect();
+    const clip = {
+      left: Math.max(viewport.left, container.left, 0),
+      top: Math.max(viewport.top, container.top, 0),
+      right: Math.min(viewport.right, container.right, window.innerWidth),
+      bottom: Math.min(viewport.bottom, container.bottom, window.innerHeight)
+    };
+    if (!isFiniteRect(clip) || clip.right <= clip.left || clip.bottom <= clip.top) {
+      return null;
+    }
+    if (caret.right < clip.left || caret.left > clip.right || caret.bottom < clip.top || caret.top > clip.bottom) {
+      return null;
+    }
+    return { rect: caret, clip };
+  } catch {
+    return null;
+  }
+}
+
+// src/indicator-view.ts
+var HIDDEN = {
+  dot: null,
+  label: null,
+  corner: null,
+  nextDeadlineAt: null
+};
+var LABEL_HEIGHT_ESTIMATE = 20;
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), Math.max(min, max));
+}
+function modeText(mode, settings) {
+  return mode === "zh" ? settings.label.textZh : settings.label.textEn;
+}
+function modeColor(mode, colors) {
+  return mode === "zh" ? colors.zh : colors.en;
+}
+function modeShape(mode, settings) {
+  return mode === "zh" ? settings.dot.zhShape : settings.dot.enShape;
+}
+function labelPosition(rect, clip, settings, text) {
+  const estimatedWidth = 18 + Array.from(text).length * 8;
+  const x = clamp(rect.left + settings.label.offsetX, clip.left, clip.right - estimatedWidth);
+  let y = rect.top + settings.label.offsetY;
+  if (y < clip.top) {
+    y = rect.bottom + Math.max(0, -settings.label.offsetY - LABEL_HEIGHT_ESTIMATE);
+  }
+  y = clamp(y, clip.top, clip.bottom - LABEL_HEIGHT_ESTIMATE);
+  return { x, y };
+}
+function computeIndicatorView(input) {
+  const { mode, anchor, windowFocused, composing, now, settings, colors } = input;
+  const { indicatorMode, dot, label, behavior, corner } = settings;
+  const dotEnabled = indicatorMode === "dot" || indicatorMode === "both";
+  if (!dotEnabled || mode === "unknown") {
+    return HIDDEN;
+  }
+  if (composing && behavior.hideDuringComposition) {
+    return HIDDEN;
+  }
+  if (!windowFocused) {
+    return HIDDEN;
+  }
+  const switchDeadline = input.lastModeChangeAt === null ? null : input.lastModeChangeAt + label.durationMs;
+  const switchActive = switchDeadline !== null && now < switchDeadline;
+  const cornerDeadline = input.lastModeChangeAt === null ? null : input.lastModeChangeAt + corner.durationMs;
+  const cornerActive = cornerDeadline !== null && corner.enabled && now < cornerDeadline;
+  if (!anchor) {
+    if (!cornerActive || cornerDeadline === null) {
+      return HIDDEN;
+    }
+    return {
+      dot: null,
+      label: null,
+      corner: {
+        text: modeText(mode, settings),
+        color: modeColor(mode, colors)
+      },
+      nextDeadlineAt: cornerDeadline
+    };
+  }
+  const size = dot.sizePx;
+  const x = clamp(anchor.rect.left + dot.offsetX, anchor.clip.left, anchor.clip.right - size);
+  const y = clamp(anchor.rect.bottom - size + dot.offsetY, anchor.clip.top, anchor.clip.bottom - size);
+  const typing = input.lastKeystrokeAt !== null && now - input.lastKeystrokeAt < behavior.typingIdleMs;
+  const typingDeadline = typing && input.lastKeystrokeAt !== null ? input.lastKeystrokeAt + behavior.typingIdleMs : null;
+  if (switchActive && switchDeadline !== null) {
+    const text = modeText(mode, settings);
+    const labelPos = labelPosition(anchor.rect, anchor.clip, settings, text);
+    return {
+      dot: {
+        x,
+        y,
+        size,
+        opacity: 1,
+        color: modeColor(mode, colors),
+        shape: modeShape(mode, settings)
+      },
+      label: {
+        text,
+        x: labelPos.x,
+        y: labelPos.y,
+        color: modeColor(mode, colors)
+      },
+      corner: null,
+      nextDeadlineAt: switchDeadline
+    };
+  }
+  return {
+    dot: {
+      x,
+      y,
+      size,
+      opacity: typing ? dot.typingOpacity : dot.idleOpacity,
+      color: modeColor(mode, colors),
+      shape: modeShape(mode, settings)
+    },
+    label: null,
+    corner: null,
+    nextDeadlineAt: typingDeadline
+  };
+}
+
+// src/indicator-overlay.ts
+var IndicatorOverlay = class {
+  constructor(app, store) {
+    this.snapshot = null;
+    this.dotEl = null;
+    this.labelEl = null;
+    this.cornerEl = null;
+    this.lastKnownMode = null;
+    this.lastModeChangeAt = null;
+    this.lastKeystrokeAt = null;
+    this.composing = false;
+    this.frame = null;
+    this.timer = null;
+    this.generation = 0;
+    this.destroyed = false;
+    this.initialized = false;
+    this.workspaceRefs = [];
+    this.onGeometryChange = () => {
+      this.requestUpdate();
+    };
+    this.onKeyDown = () => {
+      this.lastKeystrokeAt = Date.now();
+      this.requestUpdate();
+    };
+    this.onCompositionStart = () => {
+      this.composing = true;
+      this.requestUpdate();
+    };
+    this.onCompositionEnd = () => {
+      this.composing = false;
+      this.requestUpdate();
+    };
+    this.app = app;
+    this.store = store;
+  }
+  initialize() {
+    if (this.initialized || this.destroyed) {
+      return;
+    }
+    this.initialized = true;
+    this.createElements();
+    this.attachListeners();
+  }
+  render(snapshot) {
+    if (this.destroyed) {
+      return;
+    }
+    this.snapshot = snapshot;
+    const connected = snapshot.bridgeConnected && snapshot.mode !== "unknown";
+    if (!connected) {
+      this.lastKnownMode = null;
+      this.lastModeChangeAt = null;
+    } else if (this.lastKnownMode === null) {
+      this.lastKnownMode = snapshot.mode;
+    } else if (snapshot.mode !== this.lastKnownMode) {
+      this.lastKnownMode = snapshot.mode;
+      this.lastModeChangeAt = Date.now();
+    }
+    this.requestUpdate();
+  }
+  destroy() {
+    this.destroyed = true;
+    this.generation += 1;
+    if (this.frame !== null) {
+      window.cancelAnimationFrame(this.frame);
+      this.frame = null;
+    }
+    if (this.timer !== null) {
+      window.clearTimeout(this.timer);
+      this.timer = null;
+    }
+    document.removeEventListener("scroll", this.onGeometryChange, true);
+    document.removeEventListener("selectionchange", this.onGeometryChange);
+    document.removeEventListener("keydown", this.onKeyDown, true);
+    document.removeEventListener("compositionstart", this.onCompositionStart, true);
+    document.removeEventListener("compositionend", this.onCompositionEnd, true);
+    document.removeEventListener("focusin", this.onGeometryChange);
+    document.removeEventListener("focusout", this.onGeometryChange);
+    window.removeEventListener("resize", this.onGeometryChange);
+    window.removeEventListener("blur", this.onGeometryChange);
+    window.removeEventListener("focus", this.onGeometryChange);
+    for (const ref of this.workspaceRefs) {
+      this.app.workspace.offref(ref);
+    }
+    this.workspaceRefs.length = 0;
+    for (const el of [this.dotEl, this.labelEl, this.cornerEl]) {
+      if (el?.parentNode) {
+        el.parentNode.removeChild(el);
+      }
+    }
+    this.dotEl = null;
+    this.labelEl = null;
+    this.cornerEl = null;
+    this.snapshot = null;
+  }
+  createElements() {
+    this.dotEl = document.createElement("div");
+    this.dotEl.id = "cuesor-ime-dot";
+    this.dotEl.setAttribute("aria-hidden", "true");
+    this.dotEl.setAttribute("data-mode", "en");
+    this.dotEl.setAttribute("data-shape", "circle");
+    this.dotEl.setAttribute("data-visible", "false");
+    this.dotEl.style.display = "none";
+    document.body.appendChild(this.dotEl);
+    this.labelEl = document.createElement("div");
+    this.labelEl.id = "cuesor-ime-label";
+    this.labelEl.setAttribute("aria-hidden", "true");
+    this.labelEl.setAttribute("data-mode", "en");
+    this.labelEl.setAttribute("data-visible", "false");
+    this.labelEl.style.display = "none";
+    document.body.appendChild(this.labelEl);
+    this.cornerEl = document.createElement("div");
+    this.cornerEl.id = "cuesor-ime-corner";
+    this.cornerEl.setAttribute("aria-hidden", "true");
+    this.cornerEl.setAttribute("data-mode", "en");
+    this.cornerEl.setAttribute("data-visible", "false");
+    this.cornerEl.style.display = "none";
+    document.body.appendChild(this.cornerEl);
+  }
+  attachListeners() {
+    document.addEventListener("scroll", this.onGeometryChange, true);
+    document.addEventListener("selectionchange", this.onGeometryChange);
+    document.addEventListener("keydown", this.onKeyDown, true);
+    document.addEventListener("compositionstart", this.onCompositionStart, true);
+    document.addEventListener("compositionend", this.onCompositionEnd, true);
+    document.addEventListener("focusin", this.onGeometryChange);
+    document.addEventListener("focusout", this.onGeometryChange);
+    window.addEventListener("resize", this.onGeometryChange);
+    window.addEventListener("blur", this.onGeometryChange);
+    window.addEventListener("focus", this.onGeometryChange);
+    this.workspaceRefs.push(
+      this.app.workspace.on("active-leaf-change", this.onGeometryChange),
+      this.app.workspace.on("editor-change", this.onGeometryChange)
+    );
+  }
+  requestUpdate() {
+    if (this.destroyed || this.frame !== null) {
+      return;
+    }
+    this.frame = window.requestAnimationFrame(() => {
+      this.frame = null;
+      if (this.destroyed) {
+        return;
+      }
+      this.update();
+    });
+  }
+  update() {
+    if (!this.snapshot) {
+      return;
+    }
+    const anchor = readCaretAnchor(this.app);
+    const mode = this.snapshot.bridgeConnected ? this.snapshot.mode : "unknown";
+    const view = computeIndicatorView({
+      mode,
+      anchor,
+      windowFocused: typeof document.hasFocus === "function" ? document.hasFocus() : true,
+      composing: this.composing,
+      now: Date.now(),
+      lastModeChangeAt: this.lastModeChangeAt,
+      lastKeystrokeAt: this.lastKeystrokeAt,
+      settings: this.snapshot.settings,
+      colors: this.store.getEffectiveColors()
+    });
+    this.apply(view, mode);
+    this.scheduleTimer(view.nextDeadlineAt);
+  }
+  apply(view, mode) {
+    const activeMode = mode === "zh" || mode === "en" ? mode : null;
+    if (activeMode && view.dot) {
+      this.showDot(view.dot, activeMode);
+    } else {
+      this.hide(this.dotEl);
+    }
+    if (activeMode && view.label) {
+      this.showLabel(view.label, activeMode);
+    } else {
+      this.hide(this.labelEl);
+    }
+    if (activeMode && view.corner) {
+      this.showCorner(view.corner, activeMode);
+    } else {
+      this.hide(this.cornerEl);
+    }
+  }
+  showDot(dot, mode) {
+    const el = this.dotEl;
+    if (!el) {
+      return;
+    }
+    el.setAttribute("data-mode", mode);
+    el.setAttribute("data-shape", dot.shape);
+    el.style.left = `${Math.round(dot.x)}px`;
+    el.style.top = `${Math.round(dot.y)}px`;
+    el.style.width = `${dot.size}px`;
+    el.style.height = `${dot.size}px`;
+    el.style.backgroundColor = dot.color;
+    el.style.opacity = String(dot.opacity);
+    this.reveal(el, false);
+  }
+  showLabel(label, mode) {
+    const el = this.labelEl;
+    if (!el) {
+      return;
+    }
+    el.textContent = label.text;
+    el.setAttribute("data-mode", mode);
+    el.style.left = `${Math.round(label.x)}px`;
+    el.style.top = `${Math.round(label.y)}px`;
+    el.style.backgroundColor = label.color;
+    this.reveal(el, true);
+  }
+  showCorner(corner, mode) {
+    const el = this.cornerEl;
+    if (!el) {
+      return;
+    }
+    el.textContent = corner.text;
+    el.setAttribute("data-mode", mode);
+    el.style.backgroundColor = corner.color;
+    this.reveal(el, true);
+  }
+  reveal(el, fade) {
+    const wasVisible = el.getAttribute("data-visible") === "true";
+    el.setAttribute("data-visible", "true");
+    el.style.display = "block";
+    if (fade) {
+      if (!wasVisible) {
+        el.classList.remove("is-visible");
+        void el.offsetWidth;
+      }
+      el.classList.add("is-visible");
+    }
+  }
+  hide(el) {
+    if (!el || el.getAttribute("data-visible") === "false") {
+      return;
+    }
+    el.setAttribute("data-visible", "false");
+    el.style.display = "none";
+    el.classList.remove("is-visible");
+  }
+  scheduleTimer(deadline) {
+    if (this.timer !== null) {
+      window.clearTimeout(this.timer);
+      this.timer = null;
+    }
+    if (deadline === null) {
+      return;
+    }
+    const generation = this.generation;
+    const delay = Math.max(0, deadline - Date.now());
+    this.timer = window.setTimeout(() => {
+      this.timer = null;
+      if (this.destroyed || generation !== this.generation) {
+        return;
+      }
+      this.requestUpdate();
+    }, delay + 1);
+  }
+};
+
 // src/settings-tab.ts
 var import_obsidian2 = require("obsidian");
 var CuesorSettingTab = class extends import_obsidian2.PluginSettingTab {
@@ -786,8 +1121,16 @@ var CuesorSettingTab = class extends import_obsidian2.PluginSettingTab {
     containerEl.createEl("h2", { text: t("settings_title") });
     this.renderStatusCard(containerEl);
     this.renderCoreSettings(containerEl);
-    this.renderColorSettings(containerEl);
-    this.renderBadgeSettings(containerEl);
+    const mode = this.plugin.settings.indicatorMode;
+    if (mode === "color" || mode === "both") {
+      this.renderColorSettings(containerEl);
+    }
+    if (mode === "dot" || mode === "both") {
+      this.renderDotSettings(containerEl);
+      this.renderLabelSettings(containerEl);
+      this.renderBehaviorSettings(containerEl);
+      this.renderCornerSettings(containerEl);
+    }
     this.renderBridgeSettings(containerEl);
   }
   renderStatusCard(containerEl) {
@@ -850,7 +1193,10 @@ var CuesorSettingTab = class extends import_obsidian2.PluginSettingTab {
   }
   renderCoreSettings(containerEl) {
     new import_obsidian2.Setting(containerEl).setName(t("setting_indicator_mode_name")).setDesc(t("setting_indicator_mode_desc")).addDropdown((dropdown) => {
-      dropdown.addOption("both", t("setting_indicator_mode_both")).addOption("color", t("setting_indicator_mode_color")).addOption("badge", t("setting_indicator_mode_badge")).addOption("none", t("setting_indicator_mode_none")).setValue(this.plugin.settings.indicatorMode).onChange(async (value) => {
+      dropdown.addOption("dot", t("setting_indicator_mode_dot")).addOption("color", t("setting_indicator_mode_color")).addOption("both", t("setting_indicator_mode_both")).addOption("none", t("setting_indicator_mode_none")).setValue(this.plugin.settings.indicatorMode).onChange(async (value) => {
+        if (!isIndicatorMode(value)) {
+          return;
+        }
         this.plugin.settings.indicatorMode = value;
         await this.plugin.saveSettings();
         this.display();
@@ -905,24 +1251,193 @@ var CuesorSettingTab = class extends import_obsidian2.PluginSettingTab {
       });
     }
   }
-  renderBadgeSettings(containerEl) {
-    const mode = this.plugin.settings.indicatorMode;
-    if (mode !== "both" && mode !== "badge") {
-      return;
-    }
-    containerEl.createEl("h3", { text: t("settings_group_badge") });
-    new import_obsidian2.Setting(containerEl).setName(t("setting_badge_zh_name")).setDesc(t("setting_badge_zh_desc")).addText((text) => {
-      text.setPlaceholder(t("setting_badge_zh_placeholder")).setValue(this.plugin.settings.badge.textZh).onChange(async (value) => {
-        this.plugin.settings.badge.textZh = value.trim() || "\u4E2D";
+  renderDotSettings(containerEl) {
+    containerEl.createEl("h3", { text: t("settings_group_dot") });
+    const dot = this.plugin.settings.dot;
+    this.addSliderSetting(
+      containerEl,
+      t("setting_dot_size_name"),
+      t("setting_dot_size_desc"),
+      dot.sizePx,
+      2,
+      24,
+      1,
+      async (value) => {
+        dot.sizePx = Math.round(value);
+        await this.plugin.saveSettings();
+      }
+    );
+    this.addSliderSetting(
+      containerEl,
+      t("setting_dot_offset_x_name"),
+      t("setting_dot_offset_x_desc"),
+      dot.offsetX,
+      -32,
+      32,
+      1,
+      async (value) => {
+        dot.offsetX = Math.round(value);
+        await this.plugin.saveSettings();
+      }
+    );
+    this.addSliderSetting(
+      containerEl,
+      t("setting_dot_offset_y_name"),
+      t("setting_dot_offset_y_desc"),
+      dot.offsetY,
+      -32,
+      32,
+      1,
+      async (value) => {
+        dot.offsetY = Math.round(value);
+        await this.plugin.saveSettings();
+      }
+    );
+    new import_obsidian2.Setting(containerEl).setName(t("setting_dot_zh_shape_name")).setDesc(t("setting_dot_zh_shape_desc")).addDropdown((dropdown) => {
+      this.addShapeOptions(dropdown);
+      dropdown.setValue(dot.zhShape).onChange(async (value) => {
+        if (isDotShape(value)) {
+          dot.zhShape = value;
+          await this.plugin.saveSettings();
+        }
+      });
+    });
+    new import_obsidian2.Setting(containerEl).setName(t("setting_dot_en_shape_name")).setDesc(t("setting_dot_en_shape_desc")).addDropdown((dropdown) => {
+      this.addShapeOptions(dropdown);
+      dropdown.setValue(dot.enShape).onChange(async (value) => {
+        if (isDotShape(value)) {
+          dot.enShape = value;
+          await this.plugin.saveSettings();
+        }
+      });
+    });
+    this.addSliderSetting(
+      containerEl,
+      t("setting_dot_idle_opacity_name"),
+      t("setting_dot_idle_opacity_desc"),
+      dot.idleOpacity,
+      0,
+      1,
+      0.05,
+      async (value) => {
+        dot.idleOpacity = value;
+        await this.plugin.saveSettings();
+      }
+    );
+    this.addSliderSetting(
+      containerEl,
+      t("setting_dot_typing_opacity_name"),
+      t("setting_dot_typing_opacity_desc"),
+      dot.typingOpacity,
+      0,
+      1,
+      0.05,
+      async (value) => {
+        dot.typingOpacity = value;
+        await this.plugin.saveSettings();
+      }
+    );
+  }
+  renderLabelSettings(containerEl) {
+    containerEl.createEl("h3", { text: t("settings_group_label") });
+    const label = this.plugin.settings.label;
+    this.addSliderSetting(
+      containerEl,
+      t("setting_label_duration_name"),
+      t("setting_label_duration_desc"),
+      label.durationMs,
+      0,
+      5e3,
+      50,
+      async (value) => {
+        label.durationMs = Math.round(value);
+        await this.plugin.saveSettings();
+      }
+    );
+    this.addSliderSetting(
+      containerEl,
+      t("setting_label_offset_x_name"),
+      t("setting_label_offset_x_desc"),
+      label.offsetX,
+      -32,
+      64,
+      1,
+      async (value) => {
+        label.offsetX = Math.round(value);
+        await this.plugin.saveSettings();
+      }
+    );
+    this.addSliderSetting(
+      containerEl,
+      t("setting_label_offset_y_name"),
+      t("setting_label_offset_y_desc"),
+      label.offsetY,
+      -64,
+      32,
+      1,
+      async (value) => {
+        label.offsetY = Math.round(value);
+        await this.plugin.saveSettings();
+      }
+    );
+    new import_obsidian2.Setting(containerEl).setName(t("setting_label_zh_name")).setDesc(t("setting_label_zh_desc")).addText((text) => {
+      text.setPlaceholder(t("setting_label_zh_placeholder")).setValue(label.textZh).onChange(async (value) => {
+        label.textZh = value.trim() || DEFAULT_SETTINGS.label.textZh;
         await this.plugin.saveSettings();
       });
     });
-    new import_obsidian2.Setting(containerEl).setName(t("setting_badge_en_name")).setDesc(t("setting_badge_en_desc")).addText((text) => {
-      text.setPlaceholder(t("setting_badge_en_placeholder")).setValue(this.plugin.settings.badge.textEn).onChange(async (value) => {
-        this.plugin.settings.badge.textEn = value.trim() || "EN";
+    new import_obsidian2.Setting(containerEl).setName(t("setting_label_en_name")).setDesc(t("setting_label_en_desc")).addText((text) => {
+      text.setPlaceholder(t("setting_label_en_placeholder")).setValue(label.textEn).onChange(async (value) => {
+        label.textEn = value.trim() || DEFAULT_SETTINGS.label.textEn;
         await this.plugin.saveSettings();
       });
     });
+  }
+  renderBehaviorSettings(containerEl) {
+    containerEl.createEl("h3", { text: t("settings_group_behavior") });
+    const behavior = this.plugin.settings.behavior;
+    this.addSliderSetting(
+      containerEl,
+      t("setting_typing_idle_name"),
+      t("setting_typing_idle_desc"),
+      behavior.typingIdleMs,
+      0,
+      5e3,
+      50,
+      async (value) => {
+        behavior.typingIdleMs = Math.round(value);
+        await this.plugin.saveSettings();
+      }
+    );
+    new import_obsidian2.Setting(containerEl).setName(t("setting_hide_composition_name")).setDesc(t("setting_hide_composition_desc")).addToggle((toggle) => {
+      toggle.setValue(behavior.hideDuringComposition).onChange(async (value) => {
+        behavior.hideDuringComposition = value;
+        await this.plugin.saveSettings();
+      });
+    });
+  }
+  renderCornerSettings(containerEl) {
+    containerEl.createEl("h3", { text: t("settings_group_corner") });
+    const corner = this.plugin.settings.corner;
+    new import_obsidian2.Setting(containerEl).setName(t("setting_corner_enabled_name")).setDesc(t("setting_corner_enabled_desc")).addToggle((toggle) => {
+      toggle.setValue(corner.enabled).onChange(async (value) => {
+        corner.enabled = value;
+        await this.plugin.saveSettings();
+      });
+    });
+    this.addSliderSetting(
+      containerEl,
+      t("setting_corner_duration_name"),
+      t("setting_corner_duration_desc"),
+      corner.durationMs,
+      0,
+      1e4,
+      100,
+      async (value) => {
+        corner.durationMs = Math.round(value);
+        await this.plugin.saveSettings();
+      }
+    );
   }
   renderBridgeSettings(containerEl) {
     containerEl.createEl("h3", { text: t("settings_group_bridge") });
@@ -938,6 +1453,16 @@ var CuesorSettingTab = class extends import_obsidian2.PluginSettingTab {
           void this.plugin.sensor.refreshCuesorInfo();
         }, 500);
       });
+    });
+  }
+  addShapeOptions(dropdown) {
+    dropdown.addOption("circle", t("shape_circle"));
+    dropdown.addOption("square", t("shape_square"));
+    dropdown.addOption("diamond", t("shape_diamond"));
+  }
+  addSliderSetting(containerEl, name, desc, value, min, max, step, onChange) {
+    new import_obsidian2.Setting(containerEl).setName(name).setDesc(desc).addSlider((slider) => {
+      slider.setLimits(min, max, step).setValue(value).setDynamicTooltip().onChange(onChange);
     });
   }
 };
@@ -1029,7 +1554,10 @@ function cloneDefaults() {
   return {
     indicatorMode: DEFAULT_SETTINGS.indicatorMode,
     colors: { ...DEFAULT_SETTINGS.colors },
-    badge: { ...DEFAULT_SETTINGS.badge },
+    dot: { ...DEFAULT_SETTINGS.dot },
+    label: { ...DEFAULT_SETTINGS.label },
+    behavior: { ...DEFAULT_SETTINGS.behavior },
+    corner: { ...DEFAULT_SETTINGS.corner },
     bridge: { ...DEFAULT_SETTINGS.bridge }
   };
 }
@@ -1038,12 +1566,6 @@ function asRecord(value) {
 }
 function nonEmptyText(value) {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-}
-function finiteNumber(value, fallback) {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-}
-function isIndicatorMode(value) {
-  return value === "both" || value === "color" || value === "badge" || value === "none";
 }
 var CuesorPlugin = class extends import_obsidian3.Plugin {
   constructor() {
@@ -1054,30 +1576,22 @@ var CuesorPlugin = class extends import_obsidian3.Plugin {
     await this.loadSettings();
     this.store = new StateStore(this.settings);
     this.colorManager = new CursorColorManager();
-    this.badgeManager = new CursorBadgeManager(this.app);
+    this.overlay = new IndicatorOverlay(this.app, this.store);
     this.sensor = new ImeSensor(this.store);
     this.colorManager.initialize();
-    this.badgeManager.initialize();
+    this.overlay.initialize();
     this.register(
       this.store.subscribe((snapshot) => {
         this.colorManager.render(snapshot);
-        this.badgeManager.render(snapshot);
+        this.overlay.render(snapshot);
       })
     );
     this.sensor.initialize();
-    this.registerInterval(window.setInterval(() => this.badgeManager.scheduleUpdate(), 80));
-    this.registerDomEvent(document, "scroll", () => this.badgeManager.scheduleUpdate(), true);
-    this.registerDomEvent(document, "focusin", () => this.badgeManager.scheduleUpdate());
-    this.registerDomEvent(document, "focusout", () => this.badgeManager.hide());
-    this.registerDomEvent(window, "blur", () => this.badgeManager.hide());
-    this.registerDomEvent(window, "resize", () => this.badgeManager.scheduleUpdate());
-    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.badgeManager.scheduleUpdate()));
-    this.registerEvent(this.app.workspace.on("editor-change", () => this.badgeManager.scheduleUpdate()));
     this.addCommand({
       id: "toggle-indicator-mode",
       name: t("command_toggle_indicator_mode"),
       callback: () => {
-        const modes = ["both", "color", "badge", "none"];
+        const modes = ["dot", "color", "both", "none"];
         const nextIdx = (modes.indexOf(this.settings.indicatorMode) + 1) % modes.length;
         this.settings.indicatorMode = modes[nextIdx];
         this.saveSettings();
@@ -1152,7 +1666,7 @@ var CuesorPlugin = class extends import_obsidian3.Plugin {
   onunload() {
     this.sensor.destroy();
     this.colorManager.destroy();
-    this.badgeManager.destroy();
+    this.overlay.destroy();
   }
   async loadSettings() {
     const loaded = await this.loadData();
@@ -1161,7 +1675,9 @@ var CuesorPlugin = class extends import_obsidian3.Plugin {
       this.settings = settings;
       return;
     }
-    if (isIndicatorMode(loaded.indicatorMode)) {
+    if (loaded.indicatorMode === "badge") {
+      settings.indicatorMode = "dot";
+    } else if (isIndicatorMode(loaded.indicatorMode)) {
       settings.indicatorMode = loaded.indicatorMode;
     }
     const colors = asRecord(loaded.colors);
@@ -1172,13 +1688,65 @@ var CuesorPlugin = class extends import_obsidian3.Plugin {
       settings.colors.zh = nonEmptyText(colors.zh) ?? nonEmptyText(colors.zhLight) ?? settings.colors.zh;
       settings.colors.en = nonEmptyText(colors.en) ?? nonEmptyText(colors.enLight) ?? settings.colors.en;
     }
+    const dot = asRecord(loaded.dot);
+    if (dot) {
+      settings.dot.sizePx = clampNumber(dot.sizePx, settings.dot.sizePx, 2, 24, true);
+      settings.dot.offsetX = clampNumber(dot.offsetX, settings.dot.offsetX, -32, 32, true);
+      settings.dot.offsetY = clampNumber(dot.offsetY, settings.dot.offsetY, -32, 32, true);
+      if (isDotShape(dot.zhShape)) {
+        settings.dot.zhShape = dot.zhShape;
+      }
+      if (isDotShape(dot.enShape)) {
+        settings.dot.enShape = dot.enShape;
+      }
+      settings.dot.idleOpacity = clampNumber(dot.idleOpacity, settings.dot.idleOpacity, 0, 1);
+      settings.dot.typingOpacity = clampNumber(
+        dot.typingOpacity,
+        settings.dot.typingOpacity,
+        0,
+        1
+      );
+    }
+    const label = asRecord(loaded.label);
     const badge = asRecord(loaded.badge);
-    if (badge) {
-      settings.badge.textZh = nonEmptyText(badge.textZh) ?? settings.badge.textZh;
-      settings.badge.textEn = nonEmptyText(badge.textEn) ?? settings.badge.textEn;
-      settings.badge.textUnknown = nonEmptyText(badge.textUnknown) ?? settings.badge.textUnknown;
-      settings.badge.offsetX = finiteNumber(badge.offsetX, settings.badge.offsetX);
-      settings.badge.offsetY = finiteNumber(badge.offsetY, settings.badge.offsetY);
+    if (label) {
+      settings.label.durationMs = clampNumber(
+        label.durationMs,
+        settings.label.durationMs,
+        0,
+        5e3,
+        true
+      );
+      settings.label.offsetX = clampNumber(label.offsetX, settings.label.offsetX, -32, 64, true);
+      settings.label.offsetY = clampNumber(label.offsetY, settings.label.offsetY, -64, 32, true);
+    }
+    settings.label.textZh = nonEmptyText(label?.textZh) ?? nonEmptyText(badge?.textZh) ?? settings.label.textZh;
+    settings.label.textEn = nonEmptyText(label?.textEn) ?? nonEmptyText(badge?.textEn) ?? settings.label.textEn;
+    const behavior = asRecord(loaded.behavior);
+    if (behavior) {
+      settings.behavior.typingIdleMs = clampNumber(
+        behavior.typingIdleMs,
+        settings.behavior.typingIdleMs,
+        0,
+        5e3,
+        true
+      );
+      if (typeof behavior.hideDuringComposition === "boolean") {
+        settings.behavior.hideDuringComposition = behavior.hideDuringComposition;
+      }
+    }
+    const corner = asRecord(loaded.corner);
+    if (corner) {
+      if (typeof corner.enabled === "boolean") {
+        settings.corner.enabled = corner.enabled;
+      }
+      settings.corner.durationMs = clampNumber(
+        corner.durationMs,
+        settings.corner.durationMs,
+        0,
+        1e4,
+        true
+      );
     }
     const bridge = asRecord(loaded.bridge);
     if (bridge) {

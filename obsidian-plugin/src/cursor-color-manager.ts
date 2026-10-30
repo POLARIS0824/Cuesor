@@ -23,16 +23,15 @@ export class CursorColorManager {
     const { indicatorMode, colors } = settings;
 
     const isColorEnabled = indicatorMode === 'color' || indicatorMode === 'both';
-    const isBadgeEnabled = indicatorMode === 'badge' || indicatorMode === 'both';
-
-    if (!isColorEnabled && !isBadgeEnabled) {
-      this.styleEl.textContent = '';
+    if (!isColorEnabled) {
+      if (this.styleEl.textContent !== '') {
+        this.styleEl.textContent = '';
+      }
       return;
     }
 
-    // Resolve effective colors: default to syncing with Cuesor's active colors
-    const effectiveZh = colors.syncWithCuesor ? cuesorColors.zh : (colors.zh || cuesorColors.zh);
-    const effectiveEn = colors.syncWithCuesor ? cuesorColors.en : (colors.en || cuesorColors.en);
+    const effectiveZh = colors.syncWithCuesor ? cuesorColors.zh : colors.zh || cuesorColors.zh;
+    const effectiveEn = colors.syncWithCuesor ? cuesorColors.en : colors.en || cuesorColors.en;
 
     let activeColor: string;
     switch (mode) {
@@ -48,33 +47,17 @@ export class CursorColorManager {
         break;
     }
 
-    const rules: string[] = [
-      '/* Cuesor cursor & badge styling */',
-    ];
+    const css = [
+      '.markdown-source-view.mod-cm6 .cm-content,',
+      '.markdown-source-view.mod-cm6 .cm-line {',
+      `  caret-color: ${activeColor} !important;`,
+      '}',
+      '.cm-editor .cm-cursor {',
+      `  border-left-color: ${activeColor} !important;`,
+      '  border-left-width: 2px !important;',
+      '}',
+    ].join('\n');
 
-    if (isBadgeEnabled) {
-      rules.push(
-        ':root {',
-        `  --cuesor-badge-bg-zh: ${effectiveZh};`,
-        `  --cuesor-badge-bg-en: ${effectiveEn};`,
-        '}'
-      );
-    }
-
-    if (isColorEnabled) {
-      rules.push(
-        '.markdown-source-view.mod-cm6 .cm-content,',
-        '.markdown-source-view.mod-cm6 .cm-line {',
-        `  caret-color: ${activeColor} !important;`,
-        '}',
-        '.cm-editor .cm-cursor {',
-        `  border-left-color: ${activeColor} !important;`,
-        '  border-left-width: 2px !important;',
-        '}'
-      );
-    }
-
-    const css = rules.join('\n');
     if (this.styleEl.textContent !== css) {
       this.styleEl.textContent = css;
     }

@@ -5,7 +5,7 @@ import type { en } from './en';
  */
 export const zhCn: typeof en = {
   // Commands
-  command_toggle_indicator_mode: '切换指示模式 (Color / Badge / Both / Disabled)',
+  command_toggle_indicator_mode: '切换指示模式 (圆点 / 光标颜色 / 两者 / 禁用)',
   command_launch_cuesor: '启动 Cuesor 桌面端',
   command_reconnect_bridge: '重新连接 Cuesor 桌面端',
 
@@ -24,9 +24,11 @@ export const zhCn: typeof en = {
 
   // Settings tab headers
   settings_title: 'Cuesor - 光标与输入法状态指示器',
-  settings_group_core: '指示器显示模式',
   settings_group_color: '光标配色设置',
-  settings_group_badge: '浮动徽标设置',
+  settings_group_dot: '光标圆点设置',
+  settings_group_label: '切换标签设置',
+  settings_group_behavior: '输入行为',
+  settings_group_corner: '角落提示',
   settings_group_bridge: '桌面端桥接设置',
 
   // Status card
@@ -41,10 +43,10 @@ export const zhCn: typeof en = {
 
   // Core settings
   setting_indicator_mode_name: '指示器显示模式',
-  setting_indicator_mode_desc: '选择通过光标颜色、浮动文字徽标或两者共同指示中英文输入状态。',
-  setting_indicator_mode_both: '同时显示光标颜色与徽标',
-  setting_indicator_mode_color: '仅显示光标颜色',
-  setting_indicator_mode_badge: '仅显示浮动徽标',
+  setting_indicator_mode_desc: '选择指示中英文输入状态的方式：光标圆点与切换标签、光标颜色，或两者同时。',
+  setting_indicator_mode_dot: '光标圆点与切换标签',
+  setting_indicator_mode_color: '仅光标颜色',
+  setting_indicator_mode_both: '圆点与光标颜色',
   setting_indicator_mode_none: '禁用指示器',
 
   // Color settings
@@ -54,17 +56,54 @@ export const zhCn: typeof en = {
   setting_swatch_en: '英文模式：{color}',
   setting_btn_refresh_colors: '从 Cuesor 重新读取配色',
   setting_custom_zh_name: '自定义中文模式颜色',
-  setting_custom_zh_desc: '在中文输入法状态下光标与指示器徽标使用的颜色。',
+  setting_custom_zh_desc: '中文输入状态下光标与圆点使用的颜色。',
   setting_custom_en_name: '自定义英文模式颜色',
-  setting_custom_en_desc: '在英文输入法状态下光标与指示器徽标使用的颜色。',
+  setting_custom_en_desc: '英文输入状态下光标与圆点使用的颜色。',
 
-  // Badge settings
-  setting_badge_zh_name: '中文状态徽标文本',
-  setting_badge_zh_desc: '处于中文输入状态时浮动徽标显示的文字。',
-  setting_badge_zh_placeholder: '中',
-  setting_badge_en_name: '英文状态徽标文本',
-  setting_badge_en_desc: '处于英文输入状态时浮动徽标显示的文字。',
-  setting_badge_en_placeholder: 'EN',
+  // Dot settings
+  setting_dot_size_name: '圆点大小',
+  setting_dot_size_desc: '圆点直径（像素）。',
+  setting_dot_offset_x_name: '圆点水平偏移',
+  setting_dot_offset_x_desc: '相对光标左缘的偏移（像素）。',
+  setting_dot_offset_y_name: '圆点垂直偏移',
+  setting_dot_offset_y_desc: '相对光标底部的偏移（像素）。',
+  setting_dot_zh_shape_name: '中文状态形状',
+  setting_dot_zh_shape_desc: '中文状态下圆点的形状。',
+  setting_dot_en_shape_name: '英文状态形状',
+  setting_dot_en_shape_desc: '英文状态下圆点的形状。',
+  setting_dot_idle_opacity_name: '空闲不透明度',
+  setting_dot_idle_opacity_desc: '光标空闲时圆点的不透明度。',
+  setting_dot_typing_opacity_name: '输入不透明度',
+  setting_dot_typing_opacity_desc: '输入时圆点的不透明度。',
+  shape_circle: '圆形',
+  shape_square: '方形',
+  shape_diamond: '菱形',
+
+  // Label settings
+  setting_label_duration_name: '标签显示时长',
+  setting_label_duration_desc: '模式切换后标签保持可见的时长（毫秒）。',
+  setting_label_offset_x_name: '标签水平偏移',
+  setting_label_offset_x_desc: '相对光标左缘的偏移（像素）。',
+  setting_label_offset_y_name: '标签垂直偏移',
+  setting_label_offset_y_desc: '相对光标上方的偏移；超出编辑器时标签会翻转到下方。',
+  setting_label_zh_name: '中文标签文本',
+  setting_label_zh_desc: '切换到中文状态后显示的文字。',
+  setting_label_zh_placeholder: '中',
+  setting_label_en_name: '英文标签文本',
+  setting_label_en_desc: '切换到英文状态后显示的文字。',
+  setting_label_en_placeholder: 'EN',
+
+  // Behavior settings
+  setting_typing_idle_name: '输入空闲延迟',
+  setting_typing_idle_desc: '最后一次按键后圆点恢复空闲不透明度的等待时间（毫秒）。',
+  setting_hide_composition_name: '输入法组合期间隐藏',
+  setting_hide_composition_desc: '候选窗打开时隐藏圆点与标签。',
+
+  // Corner settings
+  setting_corner_enabled_name: '角落提示',
+  setting_corner_enabled_desc: '模式切换时若无法定位光标，在窗口右下角显示一个小提示。',
+  setting_corner_duration_name: '角落提示时长',
+  setting_corner_duration_desc: '角落提示保持可见的时长（毫秒）。',
 
   // Bridge settings
   setting_cuesor_path_name: 'Cuesor 自定义可执行文件路径',

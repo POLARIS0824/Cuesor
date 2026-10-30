@@ -3,7 +3,7 @@
  */
 export const en = {
   // Commands
-  command_toggle_indicator_mode: 'Toggle indicator mode (Color / Badge / Both / Disabled)',
+  command_toggle_indicator_mode: 'Toggle indicator mode (Dot / Color / Both / Disabled)',
   command_launch_cuesor: 'Launch Cuesor desktop app',
   command_reconnect_bridge: 'Reconnect to Cuesor desktop',
 
@@ -22,9 +22,11 @@ export const en = {
 
   // Settings tab headers
   settings_title: 'Cuesor - Cursor & IME Status Indicator',
-  settings_group_core: 'Indicator Mode',
-  settings_group_color: 'Cursor Color Settings',
-  settings_group_badge: 'Floating Badge Settings',
+  settings_group_color: 'Caret Color Settings',
+  settings_group_dot: 'Caret Dot Settings',
+  settings_group_label: 'Switch Label Settings',
+  settings_group_behavior: 'Typing Behavior',
+  settings_group_corner: 'Corner Fallback Chip',
   settings_group_bridge: 'Desktop Bridge Settings',
 
   // Status card
@@ -39,10 +41,10 @@ export const en = {
 
   // Core settings
   setting_indicator_mode_name: 'Indicator display mode',
-  setting_indicator_mode_desc: 'Choose to indicate Chinese/English input mode with cursor color, floating text badge, or both.',
-  setting_indicator_mode_both: 'Both cursor color and badge',
-  setting_indicator_mode_color: 'Cursor color only',
-  setting_indicator_mode_badge: 'Floating badge only',
+  setting_indicator_mode_desc: 'Choose how to indicate Chinese/English input mode: a caret dot with a transient label, the caret color, or both.',
+  setting_indicator_mode_dot: 'Caret dot with switch label',
+  setting_indicator_mode_color: 'Caret color only',
+  setting_indicator_mode_both: 'Dot and caret color',
   setting_indicator_mode_none: 'Disable indicator',
 
   // Color settings
@@ -52,17 +54,54 @@ export const en = {
   setting_swatch_en: 'English mode: {color}',
   setting_btn_refresh_colors: 'Reload colors from Cuesor',
   setting_custom_zh_name: 'Custom Chinese mode color',
-  setting_custom_zh_desc: 'Caret and badge color when in Chinese IME mode.',
+  setting_custom_zh_desc: 'Caret and dot color when in Chinese IME mode.',
   setting_custom_en_name: 'Custom English mode color',
-  setting_custom_en_desc: 'Caret and badge color when in English IME mode.',
+  setting_custom_en_desc: 'Caret and dot color when in English IME mode.',
 
-  // Badge settings
-  setting_badge_zh_name: 'Chinese badge text',
-  setting_badge_zh_desc: 'Text displayed on the floating badge in Chinese mode.',
-  setting_badge_zh_placeholder: '中',
-  setting_badge_en_name: 'English badge text',
-  setting_badge_en_desc: 'Text displayed on the floating badge in English mode.',
-  setting_badge_en_placeholder: 'EN',
+  // Dot settings
+  setting_dot_size_name: 'Dot size',
+  setting_dot_size_desc: 'Dot diameter in pixels.',
+  setting_dot_offset_x_name: 'Dot horizontal offset',
+  setting_dot_offset_x_desc: 'Offset from the caret left edge, in pixels.',
+  setting_dot_offset_y_name: 'Dot vertical offset',
+  setting_dot_offset_y_desc: 'Offset from the caret bottom, in pixels.',
+  setting_dot_zh_shape_name: 'Chinese mode shape',
+  setting_dot_zh_shape_desc: 'Shape of the dot in Chinese mode.',
+  setting_dot_en_shape_name: 'English mode shape',
+  setting_dot_en_shape_desc: 'Shape of the dot in English mode.',
+  setting_dot_idle_opacity_name: 'Idle opacity',
+  setting_dot_idle_opacity_desc: 'Dot opacity when the caret is idle.',
+  setting_dot_typing_opacity_name: 'Typing opacity',
+  setting_dot_typing_opacity_desc: 'Dot opacity while typing.',
+  shape_circle: 'Circle',
+  shape_square: 'Square',
+  shape_diamond: 'Diamond',
+
+  // Label settings
+  setting_label_duration_name: 'Label duration',
+  setting_label_duration_desc: 'How long the label stays visible after a mode switch, in milliseconds.',
+  setting_label_offset_x_name: 'Label horizontal offset',
+  setting_label_offset_x_desc: 'Offset from the caret left edge, in pixels.',
+  setting_label_offset_y_name: 'Label vertical offset',
+  setting_label_offset_y_desc: 'Offset above the caret; the label flips below when it would leave the editor.',
+  setting_label_zh_name: 'Chinese label text',
+  setting_label_zh_desc: 'Text shown after switching to Chinese mode.',
+  setting_label_zh_placeholder: '中',
+  setting_label_en_name: 'English label text',
+  setting_label_en_desc: 'Text shown after switching to English mode.',
+  setting_label_en_placeholder: 'EN',
+
+  // Behavior settings
+  setting_typing_idle_name: 'Typing idle delay',
+  setting_typing_idle_desc: 'How long after the last keystroke the dot returns to idle opacity, in milliseconds.',
+  setting_hide_composition_name: 'Hide during IME composition',
+  setting_hide_composition_desc: 'Hide the dot and label while the candidate window is open.',
+
+  // Corner settings
+  setting_corner_enabled_name: 'Corner chip',
+  setting_corner_enabled_desc: 'Show a small chip in the bottom-right corner when the caret cannot be located during a mode switch.',
+  setting_corner_duration_name: 'Corner chip duration',
+  setting_corner_duration_desc: 'How long the corner chip stays visible, in milliseconds.',
 
   // Bridge settings
   setting_cuesor_path_name: 'Custom Cuesor executable path',
