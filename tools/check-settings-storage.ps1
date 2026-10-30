@@ -1,4 +1,4 @@
-param([string]$Executable = (Join-Path $PSScriptRoot '..\target\release\cuesor-engine.exe'))
+param([string]$Executable = (Join-Path $PSScriptRoot '..\artifacts\bin\release\cuesor-engine.exe'))
 $ErrorActionPreference = 'Stop'
 $program = (Resolve-Path -LiteralPath $Executable).Path
 $directory = Join-Path $env:LOCALAPPDATA 'Cuesor'

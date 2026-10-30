@@ -18,7 +18,7 @@ pwsh -NoProfile -File tools/build-desktop.ps1
 pwsh -NoProfile -File tools/verify.ps1 -Action Launch -RunId appearance-check
 ```
 
-Choose a new RunId for each run. `Launch` defaults to `target/release/Cuesor.exe`. To verify a portable package, pass `-Executable ./artifacts/Cuesor-portable/Cuesor.exe`.
+Choose a new RunId for each run. `Launch` defaults to `artifacts/bin/release/Cuesor.exe`. To verify a portable package, pass `-Executable ./artifacts/Cuesor-portable/Cuesor.exe`.
 
 `Launch` gives the child process an isolated `CUESOR_DATA_DIR`, waits for its visible settings controls and controller, and records a baseline screenshot and state. Binary hashes identify what ran. The checkout HEAD identifies the source tree, so retain a successful build log separately when claiming a source build.
 

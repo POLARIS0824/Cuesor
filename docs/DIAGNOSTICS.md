@@ -8,8 +8,8 @@
 
 ```nu
 mkdir artifacts
-./target/release/cuesor-engine.exe discover artifacts/discover.json
-./target/release/cuesor-engine.exe diagnose artifacts/diagnose.json
+./artifacts/bin/release/cuesor-engine.exe discover artifacts/discover.json
+./artifacts/bin/release/cuesor-engine.exe diagnose artifacts/diagnose.json
 ```
 
 `discover` 输出终端会话数组。`diagnose` 同时输出会话和需要管理员权限的终端 PID。报告中的 `shell_pid` 是控制台最早的客户端 PID，可能属于 shell 启动器。与实际进程身份核对后再判断接入情况。
@@ -23,6 +23,7 @@ mkdir artifacts
 | 文件 | 内容 |
 | --- | --- |
 | `settings.json` | 启用状态、登录启动偏好、外观、六组配色和选中组。 |
+| `executable.txt` | 最近启动的 `Cuesor.exe` 绝对路径，供 Obsidian 插件定位桌面端。 |
 | `window.json` | 普通窗口的逻辑尺寸。 |
 | `runtime.json` | 当前 GUI PID、已初始化会话、worker PID 和接入错误。 |
 | `last-worker-error.json` | 最近一次 worker 启动失败的记录。 |

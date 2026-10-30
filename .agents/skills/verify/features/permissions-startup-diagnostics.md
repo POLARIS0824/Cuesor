@@ -7,7 +7,7 @@ These journeys use real Windows UAC, login, registry state, and terminal session
 Start a fresh `diagnostics-check` run using the [verification skill](../SKILL.md). Open an elevated test Windows Terminal while the GUI is ordinary. Export the report from Nushell.
 
 ```nu
-./target/release/cuesor-engine.exe diagnose ./artifacts/verify/diagnostics-check/evidence/diagnose.json
+./artifacts/bin/release/cuesor-engine.exe diagnose ./artifacts/verify/diagnostics-check/evidence/diagnose.json
 pwsh -NoProfile -File tools/verify.ps1 -Action Snapshot -RunId diagnostics-check
 ```
 
@@ -39,8 +39,8 @@ For actual login coverage, enable startup, sign out, and sign in. Require a live
 Retain both report types in the run's evidence directory.
 
 ```nu
-./target/release/cuesor-engine.exe discover ./artifacts/verify/diagnostics-check/evidence/discover.json
-./target/release/cuesor-engine.exe diagnose ./artifacts/verify/diagnostics-check/evidence/diagnose.json
+./artifacts/bin/release/cuesor-engine.exe discover ./artifacts/verify/diagnostics-check/evidence/discover.json
+./artifacts/bin/release/cuesor-engine.exe diagnose ./artifacts/verify/diagnostics-check/evidence/diagnose.json
 ```
 
 `discover` returns a session array containing root client PIDs. `diagnose` returns sessions plus `elevated_terminal_pids`. Compare those PIDs with actual processes. These commands inspect terminals without starting indication workers. The GUI owns worker startup and shutdown. Use the cursor journey for editing, input switching, focus, and visible color checks.

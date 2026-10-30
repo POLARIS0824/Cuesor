@@ -27,6 +27,8 @@ The plugin requires the Cuesor desktop app. IME state arrives over the local Web
 
 If Cuesor is installed somewhere unusual, set the executable path in the plugin settings.
 
+The plugin version tracks the Cuesor desktop version. The build reads `../Cargo.toml` and fails when `manifest.json` or `package.json` drift from it.
+
 ## Building from source
 
 ```bash

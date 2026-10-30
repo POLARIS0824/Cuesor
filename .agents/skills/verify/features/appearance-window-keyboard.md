@@ -24,7 +24,7 @@ For the existing geometry regression, first clean up the owned run. Then run the
 
 ```nu
 pwsh -NoProfile -File tools/verify.ps1 -Action Cleanup -RunId appearance-check
-pwsh -NoProfile -File tools/desktop-check.ps1 -Executable ./target/release/Cuesor.exe -KeepArtifacts
+pwsh -NoProfile -File tools/desktop-check.ps1 -Executable ./artifacts/bin/release/Cuesor.exe -KeepArtifacts
 ```
 
 Retain `artifacts/desktop-check-verdict.json` and the unique directory named by its `DataDirectory`. That helper uses production window messages. Its result does not replace evidence of actual border and title-bar actions.

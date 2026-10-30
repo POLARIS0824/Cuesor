@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Launch','Doctor','Drive','Snapshot','Cleanup')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$')][string]$RunId,
-    [string]$Executable = (Join-Path $PSScriptRoot '..\target\release\Cuesor.exe'),
+    [string]$Executable = (Join-Path $PSScriptRoot '..\artifacts\bin\release\Cuesor.exe'),
     [ValidateSet('Appearance','Colors','Tray','Pause')][string]$Feature = 'Appearance'
 )
 $ErrorActionPreference = 'Stop'

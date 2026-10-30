@@ -1,6 +1,6 @@
 {
   "name": "cuesor-obsidian",
-  "version": "1.0.0",
+  "version": "0.2.0",
   "description": "Obsidian plugin to indicate IME status using cursor coloring and/or a cursor badge.",
   "main": "main.js",
   "scripts": {

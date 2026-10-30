@@ -27,6 +27,16 @@ try {
     if (!$Debug) { $buildArguments += '--release' }
     & cargo @buildArguments
     if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed.' }
+
+    $buildKind = if ($Debug) { 'debug' } else { 'release' }
+    $stableDirectory = Join-Path $projectRoot "artifacts\bin\$buildKind"
+    New-Item -ItemType Directory -Path $stableDirectory -Force | Out-Null
+    foreach ($name in @('Cuesor.exe','cuesor-engine.exe')) {
+        $source = Join-Path $projectRoot "target\$buildKind\$name"
+        if (!(Test-Path -LiteralPath $source)) { throw "Missing $source after build." }
+        Copy-Item -LiteralPath $source -Destination (Join-Path $stableDirectory $name) -Force
+    }
+    Write-Output "Stable desktop build: $stableDirectory"
 } finally {
     $env:GPUI_FXC_PATH = $previousCompiler
     $env:CUESOR_DLLTOOL = $previousDllTool

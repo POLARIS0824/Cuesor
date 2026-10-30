@@ -1,4 +1,4 @@
-param([string]$Executable = (Join-Path $PSScriptRoot '..\target\release\Cuesor.exe'), [switch]$KeepArtifacts)
+param([string]$Executable = (Join-Path $PSScriptRoot '..\artifacts\bin\release\Cuesor.exe'), [switch]$KeepArtifacts)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $program = (Resolve-Path -LiteralPath $Executable).Path

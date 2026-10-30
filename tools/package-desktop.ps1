@@ -3,7 +3,7 @@ $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $destination = Join-Path $projectRoot 'artifacts\Cuesor-portable'
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 foreach ($name in @('Cuesor.exe','cuesor-engine.exe')) {
-    $source = Join-Path $projectRoot "target\release\$name"
+    $source = Join-Path $projectRoot "artifacts\bin\release\$name"
     if (!(Test-Path -LiteralPath $source)) { throw "Missing $source; run tools/build-desktop.ps1 first." }
     Copy-Item -LiteralPath $source -Destination (Join-Path $destination $name)
 }

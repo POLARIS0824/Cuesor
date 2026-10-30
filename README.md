@@ -12,10 +12,12 @@ Cuesor 由 cue（提示）和 cursor（光标）组合而成，用光标颜色�
 
 ```nu
 pwsh -NoProfile -File tools/build-desktop.ps1
-./target/release/Cuesor.exe
+./artifacts/bin/release/Cuesor.exe
 ```
 
-程序自动接入已有和新开的终端会话，无需修改 shell 配置。将 `Cuesor.exe` 与后台组件 `cuesor-engine.exe` 保留在同一目录。
+调试构建使用 `pwsh -NoProfile -File tools/build-desktop.ps1 -Debug`，产物在 `artifacts/bin/debug/Cuesor.exe`。每次构建都会刷新对应的固定目录，`Cuesor.exe` 和后台组件 `cuesor-engine.exe` 始终放在一起，不需要再去 `target/` 或历史发布目录里找。`Cuesor.exe` 的文件属性版本由 `Cargo.toml` 生成，Obsidian 插件的版本在构建时也会校验与桌面端一致。
+
+程序自动接入已有和新开的终端会话，无需修改 shell 配置。
 
 运行 `pwsh -NoProfile -File tools/package-desktop.ps1` 可生成 `artifacts/Cuesor-portable/` 便携目录。
 
