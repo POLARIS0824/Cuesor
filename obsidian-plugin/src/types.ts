@@ -65,7 +65,7 @@ export interface CuesorPluginSettings {
 }
 
 export const DEFAULT_SETTINGS: CuesorPluginSettings = {
-  indicatorMode: 'both',
+  indicatorMode: 'dot',
   colors: {
     syncWithCuesor: true,
     zh: '#F76B15',
@@ -118,6 +118,6 @@ export function clampNumber(
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return fallback;
   }
-  const clamped = Math.min(max, Math.max(min, integer ? Math.round(value) : value));
-  return integer ? Math.round(clamped) : clamped;
+  const rounded = integer ? Math.round(value) : value;
+  return Math.min(max, Math.max(min, rounded));
 }

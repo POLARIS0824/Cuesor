@@ -54,7 +54,7 @@
 #cuesor-ime-corner {
   position: fixed;
   right: 24px;
-  bottom: 24px;
+  bottom: 48px;
   display: none;
   z-index: 10001;
   pointer-events: none;

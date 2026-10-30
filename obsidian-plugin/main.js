@@ -530,7 +530,7 @@ var CursorColorManager = class {
 var BRIDGE_HOST = "127.0.0.1";
 var BRIDGE_PORT = 23333;
 var DEFAULT_SETTINGS = {
-  indicatorMode: "both",
+  indicatorMode: "dot",
   colors: {
     syncWithCuesor: true,
     zh: "#F76B15",
@@ -574,8 +574,8 @@ function clampNumber(value, fallback, min, max, integer = false) {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return fallback;
   }
-  const clamped = Math.min(max, Math.max(min, integer ? Math.round(value) : value));
-  return integer ? Math.round(clamped) : clamped;
+  const rounded = integer ? Math.round(value) : value;
+  return Math.min(max, Math.max(min, rounded));
 }
 
 // src/ime-sensor.ts
@@ -694,9 +694,6 @@ function isFiniteRect(rect) {
 }
 function readCaretAnchor(app) {
   try {
-    if (!app.workspace || typeof app.workspace.getActiveViewOfType !== "function") {
-      return null;
-    }
     const view = app.workspace.getActiveViewOfType(import_obsidian.MarkdownView);
     if (!view || view.getMode() !== "source") {
       return null;
@@ -851,22 +848,42 @@ var IndicatorOverlay = class {
     this.composing = false;
     this.frame = null;
     this.timer = null;
-    this.generation = 0;
     this.destroyed = false;
     this.initialized = false;
     this.workspaceRefs = [];
     this.onGeometryChange = () => {
       this.requestUpdate();
     };
-    this.onKeyDown = () => {
+    this.onKeyDown = (event) => {
+      if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      const typingKey = event.key.length === 1 || event.key === "Backspace" || event.key === "Delete" || event.key === "Enter";
+      if (!typingKey || !this.isEditorEvent(event)) {
+        return;
+      }
       this.lastKeystrokeAt = Date.now();
       this.requestUpdate();
     };
-    this.onCompositionStart = () => {
+    this.onCompositionStart = (event) => {
+      if (!this.isEditorEvent(event)) {
+        return;
+      }
       this.composing = true;
       this.requestUpdate();
     };
-    this.onCompositionEnd = () => {
+    this.onCompositionEnd = (event) => {
+      if (!this.isEditorEvent(event)) {
+        return;
+      }
+      this.composing = false;
+      this.requestUpdate();
+    };
+    this.onWindowBlur = () => {
+      this.composing = false;
+      this.requestUpdate();
+    };
+    this.onLeafChange = () => {
       this.composing = false;
       this.requestUpdate();
     };
@@ -900,7 +917,6 @@ var IndicatorOverlay = class {
   }
   destroy() {
     this.destroyed = true;
-    this.generation += 1;
     if (this.frame !== null) {
       window.cancelAnimationFrame(this.frame);
       this.frame = null;
@@ -917,7 +933,7 @@ var IndicatorOverlay = class {
     document.removeEventListener("focusin", this.onGeometryChange);
     document.removeEventListener("focusout", this.onGeometryChange);
     window.removeEventListener("resize", this.onGeometryChange);
-    window.removeEventListener("blur", this.onGeometryChange);
+    window.removeEventListener("blur", this.onWindowBlur);
     window.removeEventListener("focus", this.onGeometryChange);
     for (const ref of this.workspaceRefs) {
       this.app.workspace.offref(ref);
@@ -966,12 +982,16 @@ var IndicatorOverlay = class {
     document.addEventListener("focusin", this.onGeometryChange);
     document.addEventListener("focusout", this.onGeometryChange);
     window.addEventListener("resize", this.onGeometryChange);
-    window.addEventListener("blur", this.onGeometryChange);
+    window.addEventListener("blur", this.onWindowBlur);
     window.addEventListener("focus", this.onGeometryChange);
     this.workspaceRefs.push(
-      this.app.workspace.on("active-leaf-change", this.onGeometryChange),
+      this.app.workspace.on("active-leaf-change", this.onLeafChange),
       this.app.workspace.on("editor-change", this.onGeometryChange)
     );
+  }
+  isEditorEvent(event) {
+    const target = event.target;
+    return target instanceof Element && target.closest(".cm-content") !== null;
   }
   requestUpdate() {
     if (this.destroyed || this.frame !== null) {
@@ -994,7 +1014,7 @@ var IndicatorOverlay = class {
     const view = computeIndicatorView({
       mode,
       anchor,
-      windowFocused: typeof document.hasFocus === "function" ? document.hasFocus() : true,
+      windowFocused: document.hasFocus(),
       composing: this.composing,
       now: Date.now(),
       lastModeChangeAt: this.lastModeChangeAt,
@@ -1088,11 +1108,10 @@ var IndicatorOverlay = class {
     if (deadline === null) {
       return;
     }
-    const generation = this.generation;
     const delay = Math.max(0, deadline - Date.now());
     this.timer = window.setTimeout(() => {
       this.timer = null;
-      if (this.destroyed || generation !== this.generation) {
+      if (this.destroyed) {
         return;
       }
       this.requestUpdate();

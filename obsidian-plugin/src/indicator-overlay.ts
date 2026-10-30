@@ -25,7 +25,6 @@ export class IndicatorOverlay {
 
   private frame: number | null = null;
   private timer: number | null = null;
-  private generation = 0;
   private destroyed = false;
   private initialized = false;
   private readonly workspaceRefs: EventRef[] = [];
@@ -67,7 +66,6 @@ export class IndicatorOverlay {
 
   public destroy(): void {
     this.destroyed = true;
-    this.generation += 1;
 
     if (this.frame !== null) {
       window.cancelAnimationFrame(this.frame);
@@ -86,7 +84,7 @@ export class IndicatorOverlay {
     document.removeEventListener('focusin', this.onGeometryChange);
     document.removeEventListener('focusout', this.onGeometryChange);
     window.removeEventListener('resize', this.onGeometryChange);
-    window.removeEventListener('blur', this.onGeometryChange);
+    window.removeEventListener('blur', this.onWindowBlur);
     window.removeEventListener('focus', this.onGeometryChange);
 
     for (const ref of this.workspaceRefs) {
@@ -141,11 +139,11 @@ export class IndicatorOverlay {
     document.addEventListener('focusin', this.onGeometryChange);
     document.addEventListener('focusout', this.onGeometryChange);
     window.addEventListener('resize', this.onGeometryChange);
-    window.addEventListener('blur', this.onGeometryChange);
+    window.addEventListener('blur', this.onWindowBlur);
     window.addEventListener('focus', this.onGeometryChange);
 
     this.workspaceRefs.push(
-      this.app.workspace.on('active-leaf-change', this.onGeometryChange),
+      this.app.workspace.on('active-leaf-change', this.onLeafChange),
       this.app.workspace.on('editor-change', this.onGeometryChange)
     );
   }
@@ -154,20 +152,52 @@ export class IndicatorOverlay {
     this.requestUpdate();
   };
 
-  private readonly onKeyDown = (): void => {
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    const typingKey =
+      event.key.length === 1 ||
+      event.key === 'Backspace' ||
+      event.key === 'Delete' ||
+      event.key === 'Enter';
+    if (!typingKey || !this.isEditorEvent(event)) {
+      return;
+    }
     this.lastKeystrokeAt = Date.now();
     this.requestUpdate();
   };
 
-  private readonly onCompositionStart = (): void => {
+  private readonly onCompositionStart = (event: CompositionEvent): void => {
+    if (!this.isEditorEvent(event)) {
+      return;
+    }
     this.composing = true;
     this.requestUpdate();
   };
 
-  private readonly onCompositionEnd = (): void => {
+  private readonly onCompositionEnd = (event: CompositionEvent): void => {
+    if (!this.isEditorEvent(event)) {
+      return;
+    }
     this.composing = false;
     this.requestUpdate();
   };
+
+  private readonly onWindowBlur = (): void => {
+    this.composing = false;
+    this.requestUpdate();
+  };
+
+  private readonly onLeafChange = (): void => {
+    this.composing = false;
+    this.requestUpdate();
+  };
+
+  private isEditorEvent(event: Event): boolean {
+    const target = event.target;
+    return target instanceof Element && target.closest('.cm-content') !== null;
+  }
 
   private requestUpdate(): void {
     if (this.destroyed || this.frame !== null) {
@@ -192,7 +222,7 @@ export class IndicatorOverlay {
     const view = computeIndicatorView({
       mode,
       anchor,
-      windowFocused: typeof document.hasFocus === 'function' ? document.hasFocus() : true,
+      windowFocused: document.hasFocus(),
       composing: this.composing,
       now: Date.now(),
       lastModeChangeAt: this.lastModeChangeAt,
@@ -278,6 +308,7 @@ export class IndicatorOverlay {
     if (fade) {
       if (!wasVisible) {
         el.classList.remove('is-visible');
+        // Reflow between removing and adding the class so a repeated switch replays the fade.
         void el.offsetWidth;
       }
       el.classList.add('is-visible');
@@ -302,11 +333,10 @@ export class IndicatorOverlay {
       return;
     }
 
-    const generation = this.generation;
     const delay = Math.max(0, deadline - Date.now());
     this.timer = window.setTimeout(() => {
       this.timer = null;
-      if (this.destroyed || generation !== this.generation) {
+      if (this.destroyed) {
         return;
       }
       this.requestUpdate();

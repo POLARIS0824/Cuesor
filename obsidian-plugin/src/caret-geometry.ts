@@ -41,10 +41,6 @@ function isFiniteRect(rect: CaretRect): boolean {
 
 export function readCaretAnchor(app: App): CaretAnchor | null {
   try {
-    if (!app.workspace || typeof app.workspace.getActiveViewOfType !== 'function') {
-      return null;
-    }
-
     const view = app.workspace.getActiveViewOfType(MarkdownView);
     if (!view || view.getMode() !== 'source') {
       return null;
@@ -99,6 +95,7 @@ export function readCaretAnchor(app: App): CaretAnchor | null {
 
     return { rect: caret, clip };
   } catch {
+    // Obsidian internals throw while a view is being torn down; treat that as no caret.
     return null;
   }
 }
