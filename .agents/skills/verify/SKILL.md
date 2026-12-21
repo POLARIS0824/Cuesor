@@ -1,74 +1,58 @@
 ---
 name: verify
-description: Drive Cuesor settings and tray on Windows, inspect saved state, and verify Windows Terminal cursor indication. Use after changing desktop behavior or reproducing a connection or diagnostic issue.
+description: Drive Cuesor's MyGo native-UI settings window on Windows with UI Automation, inspect saved state, and verify Windows Terminal cursor indication. Use after changing the Go engine, settings view, tray, or connection behavior.
 ---
 
 # Verify Cuesor
 
-Cuesor has a GPUI Kit settings window and a native tray. Keep `Cuesor.exe` beside its required backend, `cuesor-engine.exe`. Read the [feature index](features/README.md) and the relevant journey before testing.
+Cuesor is one Go executable built with MyGo `v1.0.0-beta.14`: the settings window, tray, background controller and hidden `_auto-worker` processes all run from `Cuesor.exe`. The native UI exposes Windows UI Automation controls (switches use `TogglePattern`, segmented/radio choices and palette buttons use `SelectionItemPattern`, action buttons use `InvokePattern`).
 
-## Prepare an isolated run
+## Build and prepare an isolated run
 
-Use an interactive Windows desktop with PowerShell 7 and the build prerequisites in the project README. Run these commands from the repository root in Nushell.
+Use an interactive Windows desktop with PowerShell 7, Go 1.27+ and a running Windows Terminal. From the repository root:
 
-The driver needs access to Explorer's notification area. A restricted desktop sandbox can fail at tray creation before the controller starts. If Launch times out waiting for runtime status, inspect its failure PNG and UI Automation capture for a startup error. After Cleanup, retry with permitted access to the interactive desktop when the failure is caused by sandbox isolation.
-
-```nu
-pwsh -NoProfile -File tools/build-desktop.ps1
-pwsh -NoProfile -File tools/verify.ps1 -Action Launch -RunId appearance-check
+```powershell
+go test ./...
+go tool mygo build -skip-installer
+go tool mygo dev
+pwsh -NoProfile -File tools/verify.ps1 -Action Launch -RunId <new-id>
 ```
 
-Choose a new RunId for each run. `Launch` defaults to `artifacts/bin/release/Cuesor.exe`. To verify a portable package, pass `-Executable ./artifacts/Cuesor-portable/Cuesor.exe`.
+Choose a new RunId for each run. Exit any daily Cuesor instance first; the driver refuses to run while another `Cuesor.exe` exists (App SingleInstance lock and terminal worker attachment are per user). `Launch` defaults to `artifacts/bin/release/windows-amd64/Cuesor.exe`; pass `-Executable` to test the portable package or a `go build` debug binary.
 
-`Launch` gives the child process an isolated `CUESOR_DATA_DIR`, waits for its visible settings controls and controller, and records a baseline screenshot and state. Binary hashes identify what ran. The checkout HEAD identifies the source tree, so retain a successful build log separately when claiming a source build.
+The driver starts the app with a private `CUESOR_DATA_DIR` using `CreateProcessW(..., bInheritHandles=false, ...)` so the GUI does not keep a caller's stdout pipe open. Do not replace it with plain `Start-Process -Redirect...` in automated environments: Windows handle inheritance can hang a piped caller until the app exits.
 
-Exit every daily instance, including an older release, through its own tray before launching. Never kill a daily instance to make verification pass. The JSON override does not isolate Windows singletons, the login-startup registry value, or terminal discovery. Run one verifier at a time. Workers can attach to any accessible Windows Terminal console for the current user.
+## Check and drive
 
-## Check the owned instance
-
-Run Doctor before interaction and whenever the window or process state is uncertain.
-
-```nu
-pwsh -NoProfile -File tools/verify.ps1 -Action Doctor -RunId appearance-check
+```powershell
+pwsh -NoProfile -File tools/verify.ps1 -Action Doctor -RunId <id>
+pwsh -NoProfile -File tools/verify.ps1 -Action Drive -RunId <id> -Feature Appearance
+pwsh -NoProfile -File tools/verify.ps1 -Action Snapshot -RunId <id>
+pwsh -NoProfile -File tools/verify.ps1 -Action Cleanup -RunId <id>
 ```
 
-Doctor checks executable hashes, GUI identity, visible controls, tray ownership, saved schemes, the controller, and reported workers. It does not change settings. Zero sessions can be valid for a settings test. Proving attachment requires the exact test console root client PID and a ready worker. See the cursor journey for shell-launcher PID handling. Proving cursor color requires observing the physical terminal.
+Features for `-Feature`:
 
-## Run a journey
+- `Appearance` — selects 浅色/深色/系统/深色 through the segmented radio buttons, checks `settings.json`, screenshots each theme, then restarts via `Cuesor.exe --quit` and checks persistence.
+- `Colors` — selects all six color schemes, edits both Chinese and English colors through the in-app color picker's `Hex` edit field, verifies independent persistence in `settings.json`, checks closing the picker without edits, restarts, verifies all pairs and selection, then resets the active scheme and checks the reset button becomes disabled.
+- `Pause` — toggles the indicator switch and restores it.
+- `Tray` — sends `WM_CLOSE` to close-to-hide, verifies the controller/workers remain, launches a second `Cuesor.exe` and verifies the original window returns.
+- `Window` — checks minimum size clamping, resizes to 920 × 640 DIP, quits, checks `window-state.json`, restarts and verifies the restored outer bounds within 2 physical pixels.
+- `Background` — launches with `--background`, checks the window stays hidden while the controller runs, then launches a second instance to show it.
 
-Run one mapped feature per RunId so the verdict has one scope.
-
-```nu
-pwsh -NoProfile -File tools/verify.ps1 -Action Drive -RunId appearance-check -Feature Appearance
-```
-
-Choose the feature that matches the change.
-
-- `Appearance` selects light, dark, and system appearance, then checks persistence after restart.
-- `Colors` edits both colors in all six schemes, cancels a picker, resets the active scheme, and checks restart persistence.
-- `Pause` toggles the setting and restores its previous value.
-- `Tray` checks close-to-hide, second-launch restore, and native pause and resume handlers.
-
-Use the feature guides for keyboard traversal, geometry, actual Explorer gestures, terminal colors, UAC, and login. The four automated journeys do not prove those routes.
-
-Capture another observation of the owned visible window when needed.
-
-```nu
-pwsh -NoProfile -File tools/verify.ps1 -Action Snapshot -RunId appearance-check
-```
+`Doctor` verifies the executable hash, visible window, accessible controls, six schemes, `runtime.json` ownership (`controller_pid` equals the GUI PID), that every `worker_pids` entry is a live child of the GUI at the same executable path, and that worker/session counts match.
 
 ## Inspect evidence and clean up
 
-Read `artifacts/verify/<RunId>/evidence/actions.jsonl` alongside the PNG, UI Automation, settings, runtime, and window snapshots. Inspect images yourself. A successful verdict or ready worker does not prove rendered terminal colors.
+Read `artifacts/verify/<RunId>/evidence/actions.jsonl`, `verdict.json`, `cleanup.json`, PNG screenshots, `*.uia.json`, and saved JSON snapshots. A successful verdict never proves physical cursor colors: observe a real Windows Terminal session. The worker writes OSC 12 to `CONOUT$`; runtime attachment plus a ready worker is necessary but not sufficient proof of rendered colors.
 
-Record manual actions in `manual-observations.md` with the entry point, time, observed result, and remaining limits. Missing input methods, terminals, privileges, or desktop access leave the affected route unverified. Keep failed captures and reports.
+Always finish with `Cleanup`, including after a failure. It requests a graceful `Cuesor.exe --quit`, falls back only to recorded owned PIDs, archives `final-data/`, removes only the run's `data/` directory and preserves evidence. Normal exit requires an empty `forced_pids` list.
 
-Always finish with Cleanup, including after a failed attempt.
+## Manual routes
 
-```nu
-pwsh -NoProfile -File tools/verify.ps1 -Action Cleanup -RunId appearance-check
-```
+These routes need human observation and are not covered by the automated driver:
 
-Cleanup targets only processes whose recorded PID, creation time, and executable still match. It archives scratch data and preserves evidence. Check `cleanup.json` for `owned_processes_stopped`, `data_removed`, and `evidence_preserved`. Normal-exit proof also requires an empty `forced_pids` list.
-
-The driver attempts cleanup after Launch or Drive failures. Doctor leaves the instance available for diagnosis. Retain `verdict.json`, `cleanup.json`, screenshots, logs, and archived `final-data/`. Do not delete the evidence directory during teardown.
+- Real cursor colors in Windows Terminal (toggle Microsoft Pinyin/English with Shift or the input indicator and watch the cursor block), other IMEs, WSL/SSH/TUI.
+- UAC and non-admin/elevated terminal handling. `tools/check-terminal-access.ps1` compares `runtime.json` against running Windows Terminal processes; it requires a non-elevated shell to exercise the blocked-admin path. `CUESOR_REGISTRY_TEST=1 go test ./internal/winapi -run TestRegistryEntriesRoundTripAndRestore` verifies the HKCU Run and `AppCompatFlags\Layers` entries and restores the original Run value.
+- Explorer's tray double-click and right-click menu gestures, and actual logoff/login for startup.
+- `tools/check-settings-storage.ps1` verifies atomic JSON replacement in the real `%LOCALAPPDATA%\Cuesor` directory without touching a running instance.
