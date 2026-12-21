@@ -11,4 +11,4 @@ for y in reversed(range(size)):
         pixels.extend((color & 255, color >> 8 & 255, color >> 16, 255))
 bitmap = struct.pack('<IIIHHIIIIII', 40, size, size * 2, 1, 32, 0, len(pixels), 0, 0, 0, 0) + pixels + bytes(size * size // 8)
 icon = struct.pack('<HHH', 0, 1, 1) + struct.pack('<BBBBHHII', size, size, 0, 0, 1, 32, len(bitmap), 22) + bitmap
-Path(__file__).resolve().parent.parent.joinpath('desktop/assets/app.ico').write_bytes(icon)
+Path(__file__).resolve().parent.parent.joinpath('resources/app.ico').write_bytes(icon)

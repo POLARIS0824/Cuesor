@@ -1,0 +1,11 @@
+{
+  "name": "Cuesor",
+  "slug": "cuesor",
+  "identifier": "com.polaris.cuesor",
+  "version": "0.3.0",
+  "publisher": "POLARIS",
+  "out": "artifacts/bin/release",
+  "windows": {
+    "icon": "resources/app.ico"
+  }
+}
