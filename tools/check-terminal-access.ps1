@@ -23,10 +23,15 @@ public static class CuesorAccessCheck {
  }
 }
 '@
-$gui = if ($ProcessId) { Get-Process -Id $ProcessId } else { Get-Process -Name Cuesor | Select-Object -First 1 }
+$directory = if ($env:CUESOR_DATA_DIR) { $env:CUESOR_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'Cuesor' }
+$runtime = Get-Content -LiteralPath (Join-Path $directory 'runtime.json') -Raw | ConvertFrom-Json
+$gui = if ($ProcessId) { Get-Process -Id $ProcessId } else { Get-Process -Id $runtime.controller_pid }
 if (!$gui -or $gui.ProcessName -ne 'Cuesor') { throw 'Open Cuesor before running this check.' }
-$runtime = Get-Content -LiteralPath "$env:LOCALAPPDATA\Cuesor\runtime.json" -Raw | ConvertFrom-Json
 if ($runtime.controller_pid -ne $gui.Id) { throw 'Runtime status does not belong to the current GUI.' }
+foreach ($workerId in @($runtime.worker_pids)) {
+    $worker = Get-Process -Id $workerId -ErrorAction SilentlyContinue
+    if (!$worker -or $worker.Path -ne $gui.Path) { throw "Reported worker $workerId is not live at the GUI's executable path." }
+}
 $elevated = [CuesorAccessCheck]::Elevated($gui.Id)
 $terminals = @(Get-Process -Name WindowsTerminal -ErrorAction SilentlyContinue)
 if ($terminals.Count -eq 0) { throw 'Open a Windows Terminal session; permission handling cannot be verified without one.' }
@@ -44,6 +49,7 @@ if ($elevated -and $terminals.Count -gt 0 -and $runtime.sessions.Count -eq 0) {
     GuiElevated = $elevated
     BlockedTerminalPids = $blocked
     DiagnosedTerminalPids = @($runtime.elevated_terminal_pids)
-    InitializedSessions = $runtime.sessions.Count
+    InitializedSessions = @($runtime.sessions).Count
+    Workers = @($runtime.worker_pids).Count
     Errors = $runtime.errors
 } | ConvertTo-Json
