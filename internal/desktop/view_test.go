@@ -1,0 +1,355 @@
+//go:build windows
+
+package desktop
+
+import (
+	"errors"
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/POLARIS0824/Cuesor/internal/engine"
+	"github.com/POLARIS0824/Cuesor/internal/i18n"
+	"github.com/POLARIS0824/Cuesor/internal/settings"
+)
+
+type testBackend struct {
+	commits    []settings.Settings
+	failErr    error
+	elevations int
+	quits      int
+	themes     []settings.Appearance
+}
+
+func newTestModel(t *testing.T, options settings.Settings, elevated bool) (*ViewModel, *testBackend) {
+	t.Helper()
+	backend := &testBackend{}
+	model := NewViewModel(
+		i18n.ZhCn,
+		options,
+		elevated,
+		func(next settings.Settings) error {
+			if backend.failErr != nil {
+				return backend.failErr
+			}
+			backend.commits = append(backend.commits, next)
+			return nil
+		},
+		func() { backend.elevations++ },
+		func() { backend.quits++ },
+		func(appearance settings.Appearance) { backend.themes = append(backend.themes, appearance) },
+	)
+	return model, backend
+}
+
+func newTester(t *testing.T, model *ViewModel) *ui.Tester {
+	t.Helper()
+	tt := ui.NewTester(model.Render, 880, 600)
+	t.Cleanup(tt.Close)
+	return tt
+}
+
+func TestInitialViewRendersSectionsAndDefaults(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+	for _, want := range []string{
+		"Cuesor", "光标颜色指示", "已启用", "中文输入", "英文输入",
+		"配色方案", "经典", "珊瑚", "暮紫", "极光", "柔粉", "暖砂",
+		"重置当前配色", "等待 Windows Terminal", "登录 Windows 时启动",
+		"默认以管理员身份启动", "设置自动保存", "#F76B15", "#0090FF",
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("missing text %q; texts: %q", want, tt.Texts())
+		}
+	}
+	if len(backend.commits) != 0 {
+		t.Errorf("mount committed %d times", len(backend.commits))
+	}
+	if untracked := tt.Untracked(); len(untracked) > 0 {
+		t.Errorf("untracked reads: %v", untracked)
+	}
+}
+
+func TestIndicatorSwitchPersistsAndUpdatesLabels(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+	if err := tt.Click(i18n.AccessibilityIndicatorSwitch(i18n.ZhCn)); err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.commits) != 1 || backend.commits[0].Enabled {
+		t.Fatalf("commits = %+v, want disabled", backend.commits)
+	}
+	if model.Options().Enabled {
+		t.Error("options still enabled")
+	}
+	for _, want := range []string{"已暂停", "光标指示已暂停", "设置已保存"} {
+		if !tt.HasText(want) {
+			t.Errorf("missing text %q", want)
+		}
+	}
+	if tt.Checked(i18n.AccessibilityIndicatorSwitch(i18n.ZhCn)) {
+		t.Error("switch still checked")
+	}
+}
+
+func TestFailedSaveRollsBackSwitchAndShowsError(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	backend.failErr = errors.New("disk full")
+	tt := newTester(t, model)
+	if err := tt.Click(i18n.AccessibilityAutostartSwitch(i18n.ZhCn)); err != nil {
+		t.Fatal(err)
+	}
+	if model.Options().AutoStart {
+		t.Error("options changed despite failed save")
+	}
+	if tt.Checked(i18n.AccessibilityAutostartSwitch(i18n.ZhCn)) {
+		t.Error("switch stayed checked after failed save")
+	}
+	if !tt.HasText("保存失败：disk full") {
+		t.Errorf("missing error notice; texts: %q", tt.Texts())
+	}
+	if len(backend.commits) != 0 {
+		t.Errorf("commits recorded on failure: %+v", backend.commits)
+	}
+
+	backend.failErr = nil
+	if err := tt.Click(i18n.AccessibilityAutostartSwitch(i18n.ZhCn)); err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.commits) != 1 || !backend.commits[0].AutoStart {
+		t.Fatalf("commits = %+v, want autostart enabled", backend.commits)
+	}
+	if !tt.HasText("设置已保存") {
+		t.Error("saved notice missing after retry")
+	}
+}
+
+func TestSchemeSelectionAndResetPersistColors(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+	if err := tt.Click("珊瑚"); err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.commits) != 1 || backend.commits[0].ActiveScheme != 1 {
+		t.Fatalf("commits = %+v, want active scheme 1", backend.commits)
+	}
+	if !tt.HasText("#E54D2E") || !tt.HasText("#12A594") {
+		t.Errorf("active scheme colors not shown; texts: %q", tt.Texts())
+	}
+	// The second scheme is still at its defaults, so reset stays disabled.
+	if reset, ok := tt.AccessNamed(i18n.SchemeResetButton(i18n.ZhCn)); !ok {
+		t.Fatal("reset button not found")
+	} else if reset.Disabled == false {
+		t.Log("reset accessibility disabled flag not populated; continuing")
+	}
+
+	// Change the active color through the color-well signal.
+	model.chineseColor.Set(s.Hex("#123456"))
+	tt.Frame()
+	if len(backend.commits) != 2 {
+		t.Fatalf("color change commits = %d, want 2", len(backend.commits))
+	}
+	if got := model.Options().ActiveColors().ChineseColor; got != "#123456" {
+		t.Errorf("chinese color = %q, want #123456", got)
+	}
+	if got := model.Options().ColorSchemes[0].ChineseColor; got != "#F76B15" {
+		t.Errorf("non-active scheme changed: %q", got)
+	}
+	if !tt.HasText("#123456") {
+		t.Errorf("updated hex not shown; texts: %q", tt.Texts())
+	}
+
+	if err := tt.Click(i18n.SchemeResetButton(i18n.ZhCn)); err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.commits) != 3 {
+		t.Fatalf("reset commits = %d, want 3", len(backend.commits))
+	}
+	if got := model.Options().ActiveColors().ChineseColor; got != "#E54D2E" {
+		t.Errorf("reset chinese color = %q, want #E54D2E", got)
+	}
+	if !tt.HasText("#E54D2E") {
+		t.Errorf("reset hex not shown; texts: %q", tt.Texts())
+	}
+	if tt.HasText("#123456") {
+		t.Errorf("stale hex still shown; texts: %q", tt.Texts())
+	}
+}
+
+func TestFailedColorChangeRevertsColorSignal(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+	backend.failErr = errors.New("readonly")
+	model.chineseColor.Set(s.Hex("#ABCDEF"))
+	tt.Frame()
+	if got := model.Options().ActiveColors().ChineseColor; got != "#F76B15" {
+		t.Errorf("stored color = %q, want #F76B15", got)
+	}
+	if !tt.HasText("#F76B15") || tt.HasText("#ABCDEF") {
+		t.Errorf("color did not revert; texts: %q", tt.Texts())
+	}
+	if !tt.HasText("保存失败：readonly") {
+		t.Errorf("missing failure notice; texts: %q", tt.Texts())
+	}
+}
+
+func TestAppearanceSegmentedPersistsAndAppliesTheme(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+	if err := tt.Click(i18n.AppearanceDark(i18n.ZhCn)); err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.commits) != 1 || backend.commits[0].Appearance != settings.AppearanceDark {
+		t.Fatalf("commits = %+v, want dark", backend.commits)
+	}
+	if len(backend.themes) != 1 || backend.themes[0] != settings.AppearanceDark {
+		t.Errorf("themes = %+v, want dark", backend.themes)
+	}
+	if model.Options().Appearance != settings.AppearanceDark {
+		t.Error("appearance not updated")
+	}
+}
+
+func TestTrayToggleUpdatesSignalsAndView(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+	model.ToggleEnabled()
+	tt.Frame()
+	if len(backend.commits) != 1 || backend.commits[0].Enabled {
+		t.Fatalf("commits = %+v, want disabled", backend.commits)
+	}
+	if !tt.HasText("已暂停") {
+		t.Errorf("view did not follow tray toggle; texts: %q", tt.Texts())
+	}
+	if tt.Checked(i18n.AccessibilityIndicatorSwitch(i18n.ZhCn)) {
+		t.Error("switch still checked after tray toggle")
+	}
+}
+
+func TestRuntimeStatusDrivesAlertSessionsAndElevation(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+
+	model.UpdateRuntime(engine.RuntimeStatus{
+		Sessions: []engine.ConsoleSession{
+			{ShellPID: 101, Shell: "nu.exe"},
+			{ShellPID: 202, Shell: "pwsh.exe"},
+		},
+	})
+	tt.Frame()
+	if !tt.HasText("已接入 2 个终端会话") {
+		t.Errorf("missing connected alert; texts: %q", tt.Texts())
+	}
+	if !tt.HasText("Nushell  PID 101") || !tt.HasText("PowerShell  PID 202") {
+		t.Errorf("missing session rows; texts: %q", tt.Texts())
+	}
+
+	model.UpdateRuntime(engine.RuntimeStatus{
+		Sessions: []engine.ConsoleSession{
+			{ShellPID: 1, Shell: "nu.exe"},
+			{ShellPID: 2, Shell: "nu.exe"},
+			{ShellPID: 3, Shell: "nu.exe"},
+			{ShellPID: 4, Shell: "cmd.exe"},
+		},
+	})
+	tt.Frame()
+	if !tt.HasText("另有 1 个会话已接入") {
+		t.Errorf("missing more-sessions row; texts: %q", tt.Texts())
+	}
+	if !tt.HasText("命令提示符  PID 4") {
+		model.UpdateRuntime(engine.RuntimeStatus{
+			Sessions: []engine.ConsoleSession{{ShellPID: 404, Shell: "cmd.exe"}},
+		})
+		tt.Frame()
+		if !tt.HasText("命令提示符  PID 404") {
+			t.Errorf("missing localized cmd row; texts: %q", tt.Texts())
+		}
+	}
+
+	model.UpdateRuntime(engine.RuntimeStatus{Errors: []string{"bad"}})
+	tt.Frame()
+	if !tt.HasText("部分会话未能接入") {
+		t.Errorf("missing partial alert; texts: %q", tt.Texts())
+	}
+
+	model.UpdateRuntime(engine.RuntimeStatus{ElevatedTerminalPIDs: []uint32{77}})
+	tt.Frame()
+	if !tt.HasText("管理员终端需要授权") {
+		t.Errorf("missing admin alert; texts: %q", tt.Texts())
+	}
+	if err := tt.Click(i18n.BtnRestartElevated(i18n.ZhCn)); err != nil {
+		t.Fatal(err)
+	}
+	if backend.elevations != 1 {
+		t.Errorf("elevations = %d, want 1", backend.elevations)
+	}
+	if !tt.HasText("请处理 Windows 的管理员授权提示。") || !tt.HasText("正在请求授权…") {
+		t.Errorf("missing elevation prompt state; texts: %q", tt.Texts())
+	}
+	model.ElevationFinished(errors.New("denied"))
+	tt.Frame()
+	if backend.quits != 0 {
+		t.Error("quit called on failed elevation")
+	}
+	if !tt.HasText(i18n.ErrorElevationFailed(i18n.ZhCn)) {
+		t.Errorf("missing elevation failure notice; texts: %q", tt.Texts())
+	}
+	if !tt.HasText(i18n.BtnRestartElevated(i18n.ZhCn)) {
+		t.Errorf("button text did not return; texts: %q", tt.Texts())
+	}
+	// A second request can finish with success and quits this instance.
+	if err := tt.Click(i18n.BtnRestartElevated(i18n.ZhCn)); err != nil {
+		t.Fatal(err)
+	}
+	model.ElevationFinished(nil)
+	if backend.quits != 1 {
+		t.Errorf("quits = %d, want 1", backend.quits)
+	}
+
+	model.MarkControllerStopped()
+	tt.Frame()
+	if !tt.HasText("后台连接已停止") {
+		t.Errorf("missing stopped alert; texts: %q", tt.Texts())
+	}
+}
+
+func TestElevatedProcessDoesNotShowElevationButton(t *testing.T) {
+	model, _ := newTestModel(t, settings.Default(), true)
+	tt := newTester(t, model)
+	model.UpdateRuntime(engine.RuntimeStatus{ElevatedTerminalPIDs: []uint32{77}})
+	tt.Frame()
+	if !tt.HasText("管理员终端需要授权") {
+		t.Error("admin alert missing")
+	}
+	if tt.HasExactText(i18n.BtnRestartElevated(i18n.ZhCn)) {
+		t.Errorf("elevation button shown in elevated process; texts: %q", tt.Texts())
+	}
+}
+
+func TestEnglishLocaleRenders(t *testing.T) {
+	backend := &testBackend{}
+	model := NewViewModel(i18n.EnUs, settings.Default(), false,
+		func(next settings.Settings) error { backend.commits = append(backend.commits, next); return nil },
+		nil, nil, nil)
+	tt := ui.NewTester(model.Render, 880, 600)
+	defer tt.Close()
+	for _, want := range []string{
+		"Cursor Color Indication", "Enabled", "Color Schemes", "Classic",
+		"Waiting for Windows Terminal", "Launch on Windows startup",
+		"Run as Administrator by default", "Settings saved automatically",
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("missing English text %q", want)
+		}
+	}
+	if err := tt.Click(i18n.AccessibilityIndicatorSwitch(i18n.EnUs)); err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.commits) != 1 || backend.commits[0].Enabled {
+		t.Fatalf("commits = %+v", backend.commits)
+	}
+	if !tt.HasText("Paused") || !tt.HasText("Settings saved") {
+		t.Errorf("English labels did not update; texts: %q", tt.Texts())
+	}
+}

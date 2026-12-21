@@ -1,0 +1,345 @@
+//go:build windows
+
+package desktop
+
+import (
+	"fmt"
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/POLARIS0824/Cuesor/internal/i18n"
+	"github.com/POLARIS0824/Cuesor/internal/settings"
+)
+
+var (
+	rootStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.TextColor(s.Palette.Text))
+
+	headerStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12),
+		s.Padding(12, 20), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+	)
+	bodyStyle   = s.Of(s.Width(s.Fill), s.Padding(20), s.Gap(16))
+	footerStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12),
+		s.Padding(12, 20), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+	)
+	sectionTitleStyle = s.Of(s.FontSize(20), s.FontWeight(s.Semibold))
+	labelStyle        = s.Of(s.FontWeight(s.Semibold))
+	mutedStyle        = s.Of(s.TextColor(s.Palette.TextMuted))
+	smallMutedStyle   = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	previewBoxStyle   = s.Of(
+		s.Width(s.Fill), s.Padding(12), s.Gap(8), s.Radius(8),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	)
+	colorRowStyle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10))
+	schemeRowStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Gap(8))
+	schemeBtnStyle = s.Of(s.Grow(1), s.Shrink(1), s.MinWidth(0))
+	chipStyle      = s.Of(s.Width(12), s.Height(12), s.Radius(3))
+	separatorStyle = s.Of(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
+)
+
+type alertInfo struct {
+	title       string
+	detail      string
+	tone        s.Color
+	showElevate bool
+}
+
+// Render builds the native-UI view. It runs once per window; signals drive
+// every value that changes afterwards.
+func (m *ViewModel) Render() {
+	locale := m.locale
+	names := i18n.SchemeNames(locale)
+
+	// Editing a switch/segmented control or the color well updates its signal
+	// first; the watch commits the new settings and restores the signal if the
+	// save fails.
+	ui.Watch(func() bool { return m.enabled.Get() }, func(v, _ bool) {
+		if v == m.options.Enabled {
+			return
+		}
+		next := m.options
+		next.Enabled = v
+		if !m.Persist(next) {
+			m.enabled.Set(m.options.Enabled)
+		}
+	})
+	ui.Watch(func() int { return m.appearance.Get() }, func(v, _ int) {
+		if appearanceFromIndex(v) == m.options.Appearance {
+			return
+		}
+		next := m.options
+		next.Appearance = appearanceFromIndex(v)
+		if !m.Persist(next) {
+			m.appearance.Set(appearanceIndex(m.options.Appearance))
+		}
+	})
+	ui.Watch(func() bool { return m.autoStart.Get() }, func(v, _ bool) {
+		if v == m.options.AutoStart {
+			return
+		}
+		next := m.options
+		next.AutoStart = v
+		if !m.Persist(next) {
+			m.autoStart.Set(m.options.AutoStart)
+		}
+	})
+	ui.Watch(func() bool { return m.runAsAdmin.Get() }, func(v, _ bool) {
+		if v == m.options.RunAsAdmin {
+			return
+		}
+		next := m.options
+		next.RunAsAdmin = v
+		if !m.Persist(next) {
+			m.runAsAdmin.Set(m.options.RunAsAdmin)
+		}
+	})
+	watchColor := func(chinese bool, signal *ui.Signal[s.Color]) {
+		ui.Watch(func() string { return colorHex6(signal.Get()) }, func(hex, _ string) {
+			stored := m.options.ActiveColors().EnglishColor
+			if chinese {
+				stored = m.options.ActiveColors().ChineseColor
+			}
+			if strings.EqualFold(hex, stored) {
+				return
+			}
+			value, ok := schemeFromHex(hex)
+			if !ok {
+				signal.Set(s.Hex(stored))
+				return
+			}
+			next := m.options
+			next.CustomizeColor(chinese, value)
+			if !m.Persist(next) {
+				signal.Set(s.Hex(stored))
+			}
+		})
+	}
+	watchColor(true, m.chineseColor)
+	watchColor(false, m.englishColor)
+
+	ui.Column().Style(rootStyle).Children(func() {
+		// Header
+		ui.Row().Style(headerStyle).Children(func() {
+			ui.Text("Cuesor").Style(s.FontSize(16), s.FontWeight(s.Semibold))
+			ui.Spacer()
+			ui.Segmented(m.appearance,
+				i18n.AppearanceSystem(locale),
+				i18n.AppearanceLight(locale),
+				i18n.AppearanceDark(locale),
+			).Label(i18n.AppearanceLabel(locale))
+		})
+
+		// Scrollable body
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(bodyStyle).Children(func() {
+				// Indicator section
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
+					ui.Text(i18n.SectionIndicatorTitle(locale)).Style(sectionTitleStyle, s.Grow(1))
+					ui.Switch(m.enabled, "").Label(i18n.AccessibilityIndicatorSwitch(locale))
+					ui.Text(func() string {
+						if m.enabled.Get() {
+							return i18n.SwitchEnabled(locale)
+						}
+						return i18n.SwitchPaused(locale)
+					}).Style(smallMutedStyle)
+				})
+
+				// Color editors
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(16)).Children(func() {
+					m.colorEditor(true)
+					m.colorEditor(false)
+				})
+
+				// Scheme selector
+				ui.Column().Style(s.Gap(10)).Children(func() {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10)).Children(func() {
+						ui.Text(i18n.SchemeSelectorTitle(locale)).Style(labelStyle)
+						ui.Text(i18n.SchemeSelectorHint(locale)).Style(smallMutedStyle)
+						ui.Spacer()
+						ui.Button(i18n.SchemeResetButton(locale)).
+							Disabled(func() bool {
+								if m.elevating.Get() {
+									return true
+								}
+								active := m.activeScheme.Get()
+								schemes := m.schemes.Get()
+								defaults := settings.DefaultSchemes()
+								if active < 0 || active >= len(defaults) {
+									return true
+								}
+								return schemes[active] == defaults[active]
+							}).
+							OnClick(m.resetActiveScheme)
+					})
+					ui.Row().Style(schemeRowStyle).
+						Role(ui.RoleRadioGroup).
+						Label(i18n.SchemeSelectorTitle(locale)).
+						Children(func() {
+							for index := range names {
+								i := index
+								name := names[i]
+								ui.Button("").Label(i18n.AccessibilityScheme(locale, i+1, name)).
+									Role(ui.RoleRadio).
+									Style(schemeBtnStyle,
+										s.When(func() bool { return m.activeScheme.Get() == i },
+											s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection)),
+									).
+									Disabled(func() bool { return m.elevating.Get() }).
+									Checked(func() bool { return m.activeScheme.Get() == i }).
+									OnClick(func() { m.selectScheme(i) }).
+									Children(func() {
+										ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
+											ui.Text(name).Style(s.NoWrap(true), s.SingleLine(true))
+											ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Shrink(0)).Children(func() {
+												ui.Box().Style(chipStyle, s.Background(func() s.Color {
+													return s.Hex(m.schemes.Get()[i].ChineseColor)
+												}))
+												ui.Box().Style(chipStyle, s.Background(func() s.Color {
+													return s.Hex(m.schemes.Get()[i].EnglishColor)
+												}))
+											})
+										})
+									})
+							}
+						})
+				})
+
+				ui.Box().Style(separatorStyle)
+
+				// Connection status and sessions
+				ui.Dynamic(func() {
+					info := m.alertInfo()
+					ui.Column().Style(s.Gap(10)).Children(func() {
+						ui.Row().Style(
+							s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(10),
+							s.Padding(12), s.Radius(8), s.Background(s.Palette.Surface),
+							s.BorderWidth(0, 0, 0, 3), s.BorderColor(info.tone),
+						).Children(func() {
+							ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(info.tone), s.MarginTop(6))
+							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+								ui.Text(info.title).Style(s.FontWeight(s.Semibold))
+								if info.detail != "" {
+									ui.Text(info.detail).Style(smallMutedStyle)
+								}
+							})
+						})
+						sessions := m.sessions.Get()
+						for index, session := range sessions {
+							if index >= 3 {
+								break
+							}
+							ui.Text(fmt.Sprintf("%s  PID %d", shellDisplay(session.Shell, locale), session.PID)).Style(smallMutedStyle)
+						}
+						if len(sessions) > 3 {
+							ui.Text(i18n.MoreSessionsConnected(locale, len(sessions)-3)).Style(smallMutedStyle)
+						}
+						if info.showElevate {
+							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
+								ui.PrimaryButton(func() string {
+									if m.elevating.Get() {
+										return i18n.BtnRequestingElevation(locale)
+									}
+									return i18n.BtnRestartElevated(locale)
+								}).Disabled(func() bool { return m.elevating.Get() }).OnClick(m.Elevate)
+							})
+						}
+					})
+				})
+
+				ui.Box().Style(separatorStyle)
+
+				// Autostart
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
+					ui.Text(i18n.SectionAutostartTitle(locale)).Style(s.Grow(1))
+					ui.Switch(m.autoStart, "").Label(i18n.AccessibilityAutostartSwitch(locale))
+				})
+
+				// Admin mode
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Text(i18n.SectionAdminTitle(locale))
+						ui.Text(i18n.SectionAdminDesc(locale)).Style(smallMutedStyle)
+					})
+					ui.Switch(m.runAsAdmin, "").Label(i18n.AccessibilityAdminSwitch(locale))
+				})
+			})
+		})
+
+		// Footer notice
+		ui.Row().Style(footerStyle).Children(func() {
+			ui.Text(func() string { return m.notice.Get() }).Style(
+				s.FontSize(12),
+				s.TextColor(func() s.Color {
+					if m.noticeError.Get() {
+						return s.Palette.Danger
+					}
+					return s.Palette.TextMuted
+				}),
+			)
+		})
+	})
+}
+
+func (m *ViewModel) alertInfo() alertInfo {
+	status := m.status.Get()
+	enabled := m.enabled.Get()
+	switch {
+	case status.Stopped:
+		return alertInfo{i18n.AlertStoppedTitle(m.locale), i18n.AlertStoppedDetail(m.locale), s.Palette.Danger, false}
+	case status.ElevatedBlocked:
+		return alertInfo{i18n.AlertAdminTitle(m.locale), i18n.AlertAdminDetail(m.locale), s.Palette.Warning, !m.elevated}
+	case status.ErrorCount > 0:
+		return alertInfo{i18n.AlertPartialTitle(m.locale), i18n.AlertPartialDetail(m.locale), s.Palette.Warning, false}
+	case !enabled:
+		return alertInfo{i18n.AlertPausedTitle(m.locale), "", s.Palette.TextMuted, false}
+	case status.SessionCount == 0:
+		return alertInfo{i18n.AlertWaitingTitle(m.locale), i18n.AlertWaitingDetail(m.locale), s.Palette.Accent, false}
+	default:
+		return alertInfo{i18n.AlertConnectedTitle(m.locale, status.SessionCount), "", s.Palette.Success, false}
+	}
+}
+
+func (m *ViewModel) colorEditor(chinese bool) {
+	locale := m.locale
+	var label, sample string
+	var colorSignal *ui.Signal[s.Color]
+	if chinese {
+		label = i18n.ColorEditorChineseLabel(locale)
+		sample = i18n.ColorEditorChineseSample(locale)
+		colorSignal = m.chineseColor
+	} else {
+		label = i18n.ColorEditorEnglishLabel(locale)
+		sample = i18n.ColorEditorEnglishSample(locale)
+		colorSignal = m.englishColor
+	}
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8)).Children(func() {
+		ui.Text(label).Style(labelStyle)
+		ui.Column().Style(previewBoxStyle).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(">").Style(mutedStyle)
+				ui.Text(sample)
+				ui.Box().Style(s.Width(8), s.Height(20), s.Background(func() s.Color {
+					return colorSignal.Get()
+				}))
+			})
+		})
+		ui.Row().Style(colorRowStyle).Children(func() {
+			ui.Box().Style(s.Width(14), s.Height(14), s.Radius(4), s.Background(func() s.Color {
+				return colorSignal.Get()
+			}))
+			ui.Text(func() string { return colorHex6(colorSignal.Get()) })
+			ui.Spacer()
+			ui.ColorWell(colorSignal).
+				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Padding(4, 8)).
+				Label(i18n.AccessibilityCustomColor(locale, label)).
+				Tooltip(i18n.ColorCustomButton(locale)).
+				Disabled(func() bool { return m.elevating.Get() }).
+				Children(func() {
+					ui.Text(i18n.ColorCustomButton(locale)).Style(s.FontSize(12), s.NoWrap(true))
+				})
+		})
+	})
+}

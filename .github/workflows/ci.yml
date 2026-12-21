@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check formatting
+        shell: pwsh
+        run: |
+          $files = gofmt -l .
+          if ($files) {
+            Write-Error "Unformatted Go files:`n$($files -join "`n")"
+            exit 1
+          }
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build release binary
+        run: go tool mygo build -skip-installer
+
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          if (!(Test-Path -LiteralPath 'artifacts/bin/release/windows-amd64/Cuesor.exe')) {
+            throw 'Expected artifacts/bin/release/windows-amd64/Cuesor.exe was not produced.'
+          }
