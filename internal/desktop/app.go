@@ -173,14 +173,14 @@ func (a *App) ready() error {
 	hidden := a.backgroundLaunched() && !a.showPending
 	a.showPending = false
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title:    i18n.WindowTitle(a.locale),
-		Width:    int(size.Width),
-		Height:   int(size.Height),
-		MinWidth: int(settings.MinWindowSize.Width),
+		Title:     i18n.WindowTitle(a.locale),
+		Width:     int(size.Width),
+		Height:    int(size.Height),
+		MinWidth:  int(settings.MinWindowSize.Width),
 		MinHeight: int(settings.MinWindowSize.Height),
-		Hidden:   hidden,
-		StateKey: "settings",
-		Content:  ui.View(a.model.Render),
+		Hidden:    hidden,
+		StateKey:  "settings",
+		Content:   ui.View(a.model.Render),
 	})
 	a.win = win
 	win.OnClose(func(e *mygo.CloseEvent) {

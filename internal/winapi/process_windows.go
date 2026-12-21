@@ -408,8 +408,8 @@ func RestartElevated() error {
 }
 
 const (
-	runKey      = `Software\Microsoft\Windows\CurrentVersion\Run`
-	layersKey   = `Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`
+	runKey    = `Software\Microsoft\Windows\CurrentVersion\Run`
+	layersKey = `Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`
 )
 
 // SetAutoStart writes or removes the HKCU Run entry, keeping the "Cuesor"

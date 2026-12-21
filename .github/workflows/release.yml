@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify version matches tag
+        id: version
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:TAG_NAME -notmatch '^v(.+)$') {
+            throw "Tag '$env:TAG_NAME' must start with 'v'."
+          }
+          $version = $Matches[1]
+          $mygoVersion = (Get-Content -LiteralPath 'mygo.json' -Raw | ConvertFrom-Json).version
+          $mainText = Get-Content -LiteralPath 'main.go' -Raw
+          if ($mainText -notmatch 'const appVersion = "([^"]+)"') {
+            throw 'Could not find appVersion in main.go.'
+          }
+          $goVersion = $Matches[1]
+          if ($mygoVersion -ne $version -or $goVersion -ne $version) {
+            throw "Version mismatch: tag=$version, mygo.json=$mygoVersion, main.go=$goVersion"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $isPre = ($version -match '-').ToString().ToLowerInvariant()
+          "prerelease=$isPre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Check formatting
+        shell: pwsh
+        run: |
+          $files = gofmt -l .
+          if ($files) {
+            Write-Error "Unformatted Go files:`n$($files -join "`n")"
+            exit 1
+          }
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build release binary
+        run: go tool mygo build -skip-installer
+
+      - name: Package portable ZIP and checksum
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $name = "Cuesor-v$env:VERSION-windows-amd64"
+          $dist = Join-Path (Get-Location).Path 'dist'
+          $stage = Join-Path $dist $name
+          $zip = Join-Path $dist "$name.zip"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item -LiteralPath 'artifacts/bin/release/windows-amd64/Cuesor.exe' -Destination $stage
+          Copy-Item -LiteralPath 'LICENSE' -Destination $stage
+          Copy-Item -LiteralPath 'README.md' -Destination $stage
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $dist 'SHA256SUMS.txt'), "$hash  $name.zip`n")
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
+          files: |
+            dist/Cuesor-v${{ steps.version.outputs.version }}-windows-amd64.zip
+            dist/SHA256SUMS.txt

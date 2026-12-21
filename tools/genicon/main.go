@@ -1,15 +1,17 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
-// The cursor shape and palette of the existing desktop/assets/app.ico.
+// pixel defines the shared 32x32 cursor icon shape and default palette.
 func pixel(x, y int) color.NRGBA {
 	background := color.NRGBA{0x11, 0x11, 0x13, 0xFF}
 	cursor := (x >= 13 && x <= 18 && y >= 7 && y <= 24) ||
@@ -24,7 +26,7 @@ func pixel(x, y int) color.NRGBA {
 	return color.NRGBA{0x00, 0x90, 0xFF, 0xFF}
 }
 
-func render(size int) *image.NRGBA {
+func renderPNG(size int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 	scale := size / 32
 	if scale < 1 {
@@ -38,7 +40,7 @@ func render(size int) *image.NRGBA {
 	return img
 }
 
-func write(path string, img image.Image) error {
+func writePNG(path string, img image.Image) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -50,16 +52,72 @@ func write(path string, img image.Image) error {
 	return png.Encode(file, img)
 }
 
+func encodeICO32() []byte {
+	const size = 32
+	pixels := make([]byte, 0, size*size*4)
+	// BMP pixel rows inside ICO are stored bottom-up in BGRA order.
+	for y := size - 1; y >= 0; y-- {
+		for x := 0; x < size; x++ {
+			c := pixel(x, y)
+			pixels = append(pixels, c.B, c.G, c.R, c.A)
+		}
+	}
+	andMask := make([]byte, size*size/8)
+	dibSize := 40 + len(pixels) + len(andMask)
+	buf := make([]byte, 0, 6+16+dibSize)
+
+	// ICONDIR header (6 bytes)
+	buf = binary.LittleEndian.AppendUint16(buf, 0)
+	buf = binary.LittleEndian.AppendUint16(buf, 1)
+	buf = binary.LittleEndian.AppendUint16(buf, 1)
+
+	// ICONDIRENTRY (16 bytes)
+	buf = append(buf, size, size, 0, 0)
+	buf = binary.LittleEndian.AppendUint16(buf, 1)
+	buf = binary.LittleEndian.AppendUint16(buf, 32)
+	buf = binary.LittleEndian.AppendUint32(buf, uint32(dibSize))
+	buf = binary.LittleEndian.AppendUint32(buf, 22)
+
+	// BITMAPINFOHEADER (40 bytes)
+	buf = binary.LittleEndian.AppendUint32(buf, 40)
+	buf = binary.LittleEndian.AppendUint32(buf, size)
+	buf = binary.LittleEndian.AppendUint32(buf, size*2)
+	buf = binary.LittleEndian.AppendUint16(buf, 1)
+	buf = binary.LittleEndian.AppendUint16(buf, 32)
+	buf = binary.LittleEndian.AppendUint32(buf, 0)
+	buf = binary.LittleEndian.AppendUint32(buf, uint32(len(pixels)))
+	buf = binary.LittleEndian.AppendUint32(buf, 0)
+	buf = binary.LittleEndian.AppendUint32(buf, 0)
+	buf = binary.LittleEndian.AppendUint32(buf, 0)
+	buf = binary.LittleEndian.AppendUint32(buf, 0)
+
+	buf = append(buf, pixels...)
+	buf = append(buf, andMask...)
+	return buf
+}
+
+func repoRoot() string {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		panic("cannot determine tools/genicon/main.go location")
+	}
+	return filepath.Join(filepath.Dir(file), "..", "..")
+}
+
 func main() {
-	root, err := os.Getwd()
-	if err != nil {
+	root := repoRoot()
+	if err := writePNG(filepath.Join(root, "internal", "desktop", "tray.png"), renderPNG(32)); err != nil {
 		panic(err)
 	}
-	if err := write(filepath.Join(root, "internal", "desktop", "tray.png"), render(32)); err != nil {
+	if err := writePNG(filepath.Join(root, "resources", "icon.png"), renderPNG(1024)); err != nil {
 		panic(err)
 	}
-	if err := write(filepath.Join(root, "resources", "icon.png"), render(1024)); err != nil {
+	icoPath := filepath.Join(root, "resources", "app.ico")
+	if err := os.MkdirAll(filepath.Dir(icoPath), 0o755); err != nil {
 		panic(err)
 	}
-	fmt.Println("generated internal/desktop/tray.png and resources/icon.png")
+	if err := os.WriteFile(icoPath, encodeICO32(), 0o644); err != nil {
+		panic(err)
+	}
+	fmt.Println("generated internal/desktop/tray.png, resources/icon.png, and resources/app.ico")
 }

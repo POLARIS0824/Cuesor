@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/POLARIS0824/Cuesor/internal/i18n"
 	"github.com/POLARIS0824/Cuesor/internal/settings"
@@ -20,7 +20,7 @@ var (
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12),
 		s.Padding(12, 20), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 	)
-	bodyStyle = s.Of(s.Width(s.Fill), s.Padding(20), s.Gap(16))
+	bodyStyle   = s.Of(s.Width(s.Fill), s.Padding(20), s.Gap(16))
 	footerStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12),
 		s.Padding(12, 20), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
@@ -178,33 +178,33 @@ func (m *ViewModel) Render() {
 						Role(ui.RoleRadioGroup).
 						Label(i18n.SchemeSelectorTitle(locale)).
 						Children(func() {
-						for index := range names {
-							i := index
-							name := names[i]
-							ui.Button("").Label(i18n.AccessibilityScheme(locale, i+1, name)).
-								Role(ui.RoleRadio).
-								Style(schemeBtnStyle,
-									s.When(func() bool { return m.activeScheme.Get() == i },
-										s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection)),
-								).
-								Disabled(func() bool { return m.elevating.Get() }).
-								Checked(func() bool { return m.activeScheme.Get() == i }).
-								OnClick(func() { m.selectScheme(i) }).
-								Children(func() {
-									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
-										ui.Text(name).Style(s.NoWrap(true), s.SingleLine(true))
-										ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Shrink(0)).Children(func() {
-											ui.Box().Style(chipStyle, s.Background(func() s.Color {
-												return s.Hex(m.schemes.Get()[i].ChineseColor)
-											}))
-											ui.Box().Style(chipStyle, s.Background(func() s.Color {
-												return s.Hex(m.schemes.Get()[i].EnglishColor)
-											}))
+							for index := range names {
+								i := index
+								name := names[i]
+								ui.Button("").Label(i18n.AccessibilityScheme(locale, i+1, name)).
+									Role(ui.RoleRadio).
+									Style(schemeBtnStyle,
+										s.When(func() bool { return m.activeScheme.Get() == i },
+											s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection)),
+									).
+									Disabled(func() bool { return m.elevating.Get() }).
+									Checked(func() bool { return m.activeScheme.Get() == i }).
+									OnClick(func() { m.selectScheme(i) }).
+									Children(func() {
+										ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
+											ui.Text(name).Style(s.NoWrap(true), s.SingleLine(true))
+											ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Shrink(0)).Children(func() {
+												ui.Box().Style(chipStyle, s.Background(func() s.Color {
+													return s.Hex(m.schemes.Get()[i].ChineseColor)
+												}))
+												ui.Box().Style(chipStyle, s.Background(func() s.Color {
+													return s.Hex(m.schemes.Get()[i].EnglishColor)
+												}))
+											})
 										})
 									})
-								})
-						}
-					})
+							}
+						})
 				})
 
 				ui.Box().Style(separatorStyle)

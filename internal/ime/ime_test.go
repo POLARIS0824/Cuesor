@@ -5,7 +5,10 @@ import "testing"
 func ptr(v uintptr) *uintptr { return &v }
 
 func TestFailedOrUnsupportedQueriesStayUnknown(t *testing.T) {
-	cases := []struct{ language uint16; open, conversion *uintptr }{
+	cases := []struct {
+		language         uint16
+		open, conversion *uintptr
+	}{
 		{0x0804, nil, nil},
 		{0x0804, ptr(1), nil},
 		{0x0411, ptr(1), ptr(1)},
@@ -20,9 +23,9 @@ func TestFailedOrUnsupportedQueriesStayUnknown(t *testing.T) {
 
 func TestDistinguishesLayoutAndConversionModes(t *testing.T) {
 	cases := []struct {
-		language          uint16
-		open, conversion  *uintptr
-		want              Mode
+		language         uint16
+		open, conversion *uintptr
+		want             Mode
 	}{
 		{0x0409, nil, nil, Latin},
 		{0x0809, nil, nil, Latin}, // UK English

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/POLARIS0824/Cuesor/internal/engine"
 	"github.com/POLARIS0824/Cuesor/internal/i18n"

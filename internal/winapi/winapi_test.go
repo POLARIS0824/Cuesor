@@ -55,4 +55,3 @@ func TestCurrentProcessIsNotElevatedOrIs(t *testing.T) {
 }
 
 func processID() int { return os.Getpid() }
-

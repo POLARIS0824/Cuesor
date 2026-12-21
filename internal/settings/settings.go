@@ -95,12 +95,12 @@ func clamp(v, lo, hi uint32) uint32 {
 }
 
 type Settings struct {
-	Enabled      bool          `json:"enabled"`
-	AutoStart    bool          `json:"auto_start"`
-	RunAsAdmin   bool          `json:"run_as_admin"`
-	Appearance   Appearance    `json:"appearance"`
+	Enabled      bool           `json:"enabled"`
+	AutoStart    bool           `json:"auto_start"`
+	RunAsAdmin   bool           `json:"run_as_admin"`
+	Appearance   Appearance     `json:"appearance"`
 	ColorSchemes [6]ColorScheme `json:"color_schemes"`
-	ActiveScheme int           `json:"active_scheme"`
+	ActiveScheme int            `json:"active_scheme"`
 }
 
 func Default() Settings {
