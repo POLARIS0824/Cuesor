@@ -44,9 +44,9 @@ func TestContrastingBoundaryExtremeAndThresholdColors(t *testing.T) {
 		}
 		if boundary != want {
 			t.Errorf("contrastingBoundary(%s) (L=%.4f) = %+v, want %+v",
-				tc.hex, relativeLuminance(c), boundary, want)
+				tc.hex, colorRelativeLuminance(c), boundary, want)
 		}
-		if ratio := contrastRatio(c, boundary); ratio < minNonTextContrastRatio {
+		if ratio := colorContrastRatio(c, boundary); ratio < minNonTextContrastRatio {
 			t.Errorf("color %s: contrast against boundary = %.2f:1, want >= %.1f:1",
 				tc.hex, ratio, minNonTextContrastRatio)
 		}
@@ -71,7 +71,7 @@ func TestOuterFrameContrastAgainstLightAndDarkSurfaces(t *testing.T) {
 		{"light background", "#ffffff"},
 	}
 	for _, surface := range lightSurfaces {
-		ratio := contrastRatio(light, s.Hex(surface.hex))
+		ratio := colorContrastRatio(light, s.Hex(surface.hex))
 		if ratio < minNonTextContrastRatio {
 			t.Errorf("light outer frame against %s (%s): contrast = %.2f:1, want >= %.1f:1",
 				surface.name, surface.hex, ratio, minNonTextContrastRatio)
@@ -86,7 +86,7 @@ func TestOuterFrameContrastAgainstLightAndDarkSurfaces(t *testing.T) {
 		{"dark background", "#18181b"},
 	}
 	for _, surface := range darkSurfaces {
-		ratio := contrastRatio(dark, s.Hex(surface.hex))
+		ratio := colorContrastRatio(dark, s.Hex(surface.hex))
 		if ratio < minNonTextContrastRatio {
 			t.Errorf("dark outer frame against %s (%s): contrast = %.2f:1, want >= %.1f:1",
 				surface.name, surface.hex, ratio, minNonTextContrastRatio)

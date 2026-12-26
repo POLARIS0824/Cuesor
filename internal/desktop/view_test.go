@@ -566,7 +566,7 @@ func TestContrastingBoundaryDefaultSchemes(t *testing.T) {
 		} {
 			c := s.Hex(tc.hex)
 			boundary := contrastingBoundary(c)
-			if ratio := contrastRatio(c, boundary); ratio < minNonTextContrastRatio {
+			if ratio := colorContrastRatio(c, boundary); ratio < minNonTextContrastRatio {
 				t.Errorf("scheme %d %s color %s: contrast against boundary %+v = %.2f:1, want >= %.1f:1",
 					i, tc.role, tc.hex, boundary, ratio, minNonTextContrastRatio)
 			}

@@ -23,8 +23,8 @@ var (
 	swatchOuterBorderColor = s.LightDark(swatchOuterBorderLight, swatchOuterBorderDark)
 )
 
-// relativeLuminance returns the WCAG 2.2 relative luminance of c in [0, 1].
-func relativeLuminance(c s.Color) float64 {
+// colorRelativeLuminance returns the WCAG 2.2 relative luminance of c in [0, 1].
+func colorRelativeLuminance(c s.Color) float64 {
 	srgb := c.SRGB()
 	return 0.2126*linearizeChannel(srgb.R) +
 		0.7152*linearizeChannel(srgb.G) +
@@ -39,10 +39,10 @@ func linearizeChannel(channel uint8) float64 {
 	return math.Pow((v+0.055)/1.055, 2.4)
 }
 
-// contrastRatio returns the WCAG 2.2 contrast ratio between two colors in [1, 21].
-func contrastRatio(a, b s.Color) float64 {
-	la := relativeLuminance(a)
-	lb := relativeLuminance(b)
+// colorContrastRatio returns the WCAG 2.2 contrast ratio between two colors in [1, 21].
+func colorContrastRatio(a, b s.Color) float64 {
+	la := colorRelativeLuminance(a)
+	lb := colorRelativeLuminance(b)
 	if la < lb {
 		la, lb = lb, la
 	}
@@ -52,7 +52,7 @@ func contrastRatio(a, b s.Color) float64 {
 // contrastingBoundary picks a high-contrast boundary/backdrop color for c per
 // WCAG 2.2 SC 1.4.11: #18181b when luminance >= 0.179, and #ffffff otherwise.
 func contrastingBoundary(c s.Color) s.Color {
-	if relativeLuminance(c) >= contrastLuminanceThreshold {
+	if colorRelativeLuminance(c) >= contrastLuminanceThreshold {
 		return contrastDark
 	}
 	return contrastLight
