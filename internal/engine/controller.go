@@ -35,6 +35,32 @@ type ControllerOptions struct {
 type workerProcess struct {
 	session ConsoleSession
 	process windows.Handle
+	ready   bool
+}
+
+func collectReadyWorkers(
+	workers []*workerProcess,
+	checkReady func(ConsoleSession) bool,
+	processID func(windows.Handle) (uint32, error),
+) ([]ConsoleSession, []uint32) {
+	var activeSessions []ConsoleSession
+	var workerPIDs []uint32
+	for _, worker := range workers {
+		if worker == nil {
+			continue
+		}
+		if !worker.ready {
+			if !checkReady(worker.session) {
+				continue
+			}
+			worker.ready = true
+		}
+		activeSessions = append(activeSessions, worker.session)
+		if pid, err := processID(worker.process); err == nil {
+			workerPIDs = append(workerPIDs, pid)
+		}
+	}
+	return activeSessions, workerPIDs
 }
 
 func runtimeStatusEqual(a, b RuntimeStatus) bool {
@@ -224,17 +250,7 @@ func RunController(opts ControllerOptions) error {
 			errorsList = append(errorsList, message)
 		}
 
-		var activeSessions []ConsoleSession
-		var workerPIDs []uint32
-		for _, worker := range workers {
-			if !isReady(worker.session) {
-				continue
-			}
-			activeSessions = append(activeSessions, worker.session)
-			if pid, err := windows.GetProcessId(worker.process); err == nil {
-				workerPIDs = append(workerPIDs, pid)
-			}
-		}
+		activeSessions, workerPIDs := collectReadyWorkers(workers, isReady, windows.GetProcessId)
 		status := RuntimeStatus{
 			ControllerPID:        opts.ControllerPID,
 			Sessions:             normalizeSession(activeSessions),
