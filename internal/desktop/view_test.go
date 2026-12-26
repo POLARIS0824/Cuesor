@@ -4,6 +4,7 @@ package desktop
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -552,5 +553,47 @@ func TestEnglishLocaleRenders(t *testing.T) {
 	}
 	if !tt.HasText("Paused") || !tt.HasText("Settings saved") {
 		t.Errorf("English labels did not update; texts: %q", tt.Texts())
+	}
+}
+
+func TestColorWellAccessibleNamesStartWithVisibleLabel(t *testing.T) {
+	for _, locale := range []i18n.Locale{i18n.ZhCn, i18n.EnUs} {
+		t.Run(string(locale), func(t *testing.T) {
+			model := NewViewModel(locale, settings.Default(), false,
+				func(settings.Settings) error { return nil },
+				nil, nil, nil)
+			tt := newTester(t, model)
+
+			visiblePrefix := strings.TrimSuffix(i18n.ColorCustomButton(locale), "…")
+			chineseLabel := i18n.ColorEditorChineseLabel(locale)
+			englishLabel := i18n.ColorEditorEnglishLabel(locale)
+
+			var wells []ui.AccessInfo
+			for _, node := range tt.AccessAll() {
+				if node.Role == ui.RoleColorWell {
+					wells = append(wells, node)
+				}
+			}
+			if len(wells) != 2 {
+				t.Fatalf("RoleColorWell count = %d, want 2", len(wells))
+			}
+
+			var sawChinese, sawEnglish bool
+			for _, well := range wells {
+				if !strings.HasPrefix(well.Name, visiblePrefix) {
+					t.Errorf("ColorWell name %q does not start with visible label %q", well.Name, visiblePrefix)
+				}
+				if strings.Contains(well.Name, chineseLabel) {
+					sawChinese = true
+				}
+				if strings.Contains(well.Name, englishLabel) {
+					sawEnglish = true
+				}
+			}
+			if !sawChinese || !sawEnglish {
+				t.Errorf("ColorWell names missing input mode labels (chinese=%v, english=%v): %q, %q",
+					sawChinese, sawEnglish, wells[0].Name, wells[1].Name)
+			}
+		})
 	}
 }

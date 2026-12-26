@@ -136,12 +136,17 @@ func ColorEditorEnglishSample(locale Locale) string {
 	return pick(locale, "echo hello", "echo hello")
 }
 
+func colorCustomButtonBase(locale Locale) string {
+	return pick(locale, "自定义颜色", "Custom color")
+}
+
 func ColorCustomButton(locale Locale) string {
-	return pick(locale, "自定义颜色…", "Custom color…")
+	return colorCustomButtonBase(locale) + "…"
 }
 
 func AccessibilityCustomColor(locale Locale, label string) string {
-	return pick(locale, "自定义"+label+"光标颜色", "Customize "+label+" cursor color")
+	base := colorCustomButtonBase(locale)
+	return pick(locale, base+"，"+label+"光标", base+", "+label+" cursor")
 }
 
 func SchemeSelectorTitle(locale Locale) string {
