@@ -849,3 +849,199 @@ func TestFooterSaveFailureAlertPreservesFocusAndPrefix(t *testing.T) {
 		})
 	}
 }
+
+func TestAccessibilityStructureAndRelationships(t *testing.T) {
+	for _, locale := range []i18n.Locale{i18n.ZhCn, i18n.EnUs} {
+		t.Run(string(locale), func(t *testing.T) {
+			model, _ := newTestModelForLocale(t, locale, settings.Default(), false)
+			tt := newTester(t, model)
+
+			// Verify landmarks: Banner, Main, ContentInfo, and 3 named Regions.
+			for _, role := range []ui.AccessRole{ui.RoleBanner, ui.RoleMain, ui.RoleContentInfo} {
+				if _, ok := tt.AccessByRole(role, ""); !ok {
+					t.Errorf("missing landmark role %v", role)
+				}
+			}
+			for _, regionName := range []string{
+				i18n.SectionIndicatorTitle(locale),
+				i18n.RegionConnectionStatus(locale),
+				i18n.RegionStartupSettings(locale),
+			} {
+				if _, ok := tt.AccessByRole(ui.RoleRegion, regionName); !ok {
+					t.Errorf("missing named RoleRegion %q", regionName)
+				}
+			}
+
+			// Verify heading hierarchy from Level(1) to Level(3).
+			type wantHeading struct {
+				name  string
+				level int
+			}
+			wantHeadings := []wantHeading{
+				{name: "Cuesor", level: 1},
+				{name: i18n.SectionIndicatorTitle(locale), level: 2},
+				{name: i18n.ColorEditorChineseLabel(locale), level: 3},
+				{name: i18n.ColorEditorEnglishLabel(locale), level: 3},
+				{name: i18n.SchemeSelectorTitle(locale), level: 3},
+			}
+			for _, want := range wantHeadings {
+				h, ok := tt.AccessByRole(ui.RoleHeading, want.name)
+				if !ok {
+					t.Errorf("missing RoleHeading %q", want.name)
+					continue
+				}
+				if h.Level != want.level {
+					t.Errorf("heading %q level = %d, want %d", want.name, h.Level, want.level)
+				}
+			}
+
+			// Verify semantic dividers and absence of decorative ">" prompts.
+			separators := 0
+			for _, a := range tt.AccessAll() {
+				if a.Role == ui.RoleSeparator {
+					separators++
+				}
+				if a.Name == ">" {
+					t.Errorf("decorative prompt %q exposed in accessibility tree: %+v", a.Name, a)
+				}
+			}
+			if separators != 2 {
+				t.Errorf("RoleSeparator count = %d, want 2", separators)
+			}
+
+			// Verify DescribedBy descriptions on admin switch and scheme radio group.
+			adminSwitch, ok := tt.AccessByRole(ui.RoleSwitch, i18n.AccessibilityAdminSwitch(locale))
+			if !ok {
+				t.Fatalf("missing admin RoleSwitch %q", i18n.AccessibilityAdminSwitch(locale))
+			}
+			if adminSwitch.Description != i18n.SectionAdminDesc(locale) {
+				t.Errorf("admin switch Description = %q, want %q", adminSwitch.Description, i18n.SectionAdminDesc(locale))
+			}
+
+			schemeGroup, ok := tt.AccessByRole(ui.RoleRadioGroup, i18n.SchemeSelectorTitle(locale))
+			if !ok {
+				t.Fatalf("missing scheme RoleRadioGroup %q", i18n.SchemeSelectorTitle(locale))
+			}
+			if schemeGroup.Description != i18n.SchemeSelectorHint(locale) {
+				t.Errorf("scheme group Description = %q, want %q", schemeGroup.Description, i18n.SchemeSelectorHint(locale))
+			}
+
+			// Verify clicking the visible admin title toggles the switch via LabelledBy.
+			if err := tt.Click(i18n.SectionAdminTitle(locale)); err != nil {
+				t.Fatal(err)
+			}
+			if !model.Options().RunAsAdmin {
+				t.Errorf("clicking admin title did not toggle RunAsAdmin")
+			}
+
+			// Verify connected sessions render as RoleList with RoleListItem rows.
+			model.UpdateRuntime(engine.RuntimeStatus{
+				Sessions: []engine.ConsoleSession{
+					{ShellPID: 101, Shell: "nu.exe"},
+					{ShellPID: 202, Shell: "pwsh.exe"},
+					{ShellPID: 303, Shell: "cmd.exe"},
+					{ShellPID: 404, Shell: "bash.exe"},
+				},
+			})
+			tt.Frame()
+
+			if _, ok := tt.AccessByRole(ui.RoleList, i18n.AccessibilityConnectedSessions(locale)); !ok {
+				t.Errorf("missing RoleList %q", i18n.AccessibilityConnectedSessions(locale))
+			}
+			var listItems []string
+			for _, a := range tt.AccessAll() {
+				if a.Role == ui.RoleListItem {
+					listItems = append(listItems, a.Name)
+				}
+			}
+			wantItems := []string{
+				"Nushell  PID 101",
+				"PowerShell  PID 202",
+				i18n.ShellCmdDisplay(locale) + "  PID 303",
+				i18n.MoreSessionsConnected(locale, 1),
+			}
+			if len(listItems) != len(wantItems) {
+				t.Fatalf("RoleListItem count = %d (%q), want %d (%q)", len(listItems), listItems, len(wantItems), wantItems)
+			}
+			for i, want := range wantItems {
+				if listItems[i] != want {
+					t.Errorf("listItem[%d] = %q, want %q", i, listItems[i], want)
+				}
+			}
+
+			if untracked := tt.Untracked(); len(untracked) > 0 {
+				t.Errorf("untracked reads: %v", untracked)
+			}
+		})
+	}
+}
+
+func TestAccessibleComponentBuilders(t *testing.T) {
+	sigA := ui.NewSignal(false)
+	sigB := ui.NewSignal(false)
+	choice := ui.NewSignal(0)
+
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			settingsSection("", 8, func(section ui.Element) {
+				settingSwitchRow(switchRowConfig{
+					title:        "Visible Section",
+					headingLevel: 2,
+					accessLabel:  "Toggle Visible Section",
+					signal:       sigA,
+					onTitle: func(h ui.Element) {
+						section.LabelledBy(h)
+					},
+				})
+				describedControlGroup(3, "Preset Group", "Pick one option", nil, func() ui.Element {
+					seg := ui.SegmentedBase(choice)
+					return seg.Group.Label("Preset Group").Children(func() {
+						seg.Segment().Label("One").Children(func() { ui.Text("One") })
+						seg.Segment().Label("Two").Children(func() { ui.Text("Two") })
+					})
+				})
+			})
+			semanticDivider()
+			settingsSection("Named Section", 8, func(_ ui.Element) {
+				settingSwitchRow(switchRowConfig{
+					title:       "Enable Feature",
+					description: "Applies immediately",
+					signal:      sigB,
+				})
+				sessionList("Sessions", []string{"Row 1", "Row 2"})
+			})
+		})
+	}, 600, 400)
+	defer tt.Close()
+
+	if _, ok := tt.AccessByRole(ui.RoleRegion, "Visible Section"); !ok {
+		t.Error("missing LabelledBy RoleRegion")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleRegion, "Named Section"); !ok {
+		t.Error("missing Label RoleRegion")
+	}
+	if h, ok := tt.AccessByRole(ui.RoleHeading, "Visible Section"); !ok || h.Level != 2 {
+		t.Errorf("section heading = (%+v, %v), want level 2", h, ok)
+	}
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Toggle Visible Section"); !ok {
+		t.Errorf("distinct switch accessLabel not preserved: (%+v, %v)", sw, ok)
+	}
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Enable Feature"); !ok || sw.Description != "Applies immediately" {
+		t.Errorf("switch with description = (%+v, %v), want Description %q", sw, ok, "Applies immediately")
+	}
+	if grp, ok := tt.AccessByRole(ui.RoleRadioGroup, "Preset Group"); !ok || grp.Description != "Pick one option" {
+		t.Errorf("describedControlGroup = (%+v, %v), want Description %q", grp, ok, "Pick one option")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleSeparator, ""); !ok {
+		t.Error("missing semanticDivider RoleSeparator")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleList, "Sessions"); !ok {
+		t.Error("missing sessionList RoleList")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Row 1"); !ok {
+		t.Error("missing sessionList RoleListItem Row 1")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Row 2"); !ok {
+		t.Error("missing sessionList RoleListItem Row 2")
+	}
+}
