@@ -96,6 +96,10 @@ func NoticeSaveFailed(locale Locale, err error) string {
 	return pick(locale, "保存失败：", "Failed to save settings: ") + err.Error()
 }
 
+func NoticeErrorPrefix(locale Locale) string {
+	return pick(locale, "错误：", "Error: ")
+}
+
 func NoticeElevationPrompt(locale Locale) string {
 	return pick(locale, "请处理 Windows 的管理员授权提示。", "Please respond to the Windows administrator prompt.")
 }
@@ -158,6 +162,14 @@ func SchemeResetButton(locale Locale) string {
 
 func AccessibilityScheme(locale Locale, index int, name string) string {
 	return pick(locale, fmt.Sprintf("配色%d：%s", index, name), fmt.Sprintf("Scheme %d: %s", index, name))
+}
+
+func BannerSeverityError(locale Locale) string {
+	return pick(locale, "错误", "Error")
+}
+
+func BannerSeverityWarning(locale Locale) string {
+	return pick(locale, "警告", "Warning")
 }
 
 func AlertStoppedTitle(locale Locale) string {
