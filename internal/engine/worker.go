@@ -73,7 +73,8 @@ func RunWorker(args WorkerArgs) error {
 	if err := winapi.Attach(args.ShellPID); err != nil {
 		return err
 	}
-	if uintptr(winapi.ConsoleWindow()) != args.Console || !winapi.IsTerminal(winapi.TerminalHost()) {
+	initialHost := winapi.TerminalHost()
+	if uintptr(winapi.ConsoleWindow()) != args.Console || !winapi.IsTerminal(initialHost) {
 		return errors.New("console identity changed")
 	}
 	if err := winapi.InstallCtrlHandler(consoleCtrlHandler()); err != nil {
@@ -89,7 +90,8 @@ func RunWorker(args WorkerArgs) error {
 	}
 	defer func() { _ = windows.CloseHandle(lease) }()
 
-	options, err := settings.Load(args.Directory)
+	loader := settings.NewLoader(args.Directory)
+	options, err := loader.Load()
 	if err != nil {
 		return err
 	}
@@ -113,9 +115,10 @@ func RunWorker(args WorkerArgs) error {
 	if stop != 0 {
 		handles = append(handles, stop)
 	}
+	sampler := winapi.NewWindowSampler(initialHost)
 	for {
 		if time.Since(reload) >= 500*time.Millisecond {
-			if next, err := settings.Load(args.Directory); err == nil && next != options {
+			if next, err := loader.Load(); err == nil && next != options {
 				forceReset = !next.Enabled
 				forceColor = true
 				options = next
@@ -123,7 +126,7 @@ func RunWorker(args WorkerArgs) error {
 			reload = time.Now()
 		}
 		host := winapi.TerminalHost()
-		sample := winapi.SampleWindow(host)
+		sample := sampler.Sample(host)
 		mode := ime.Unknown
 		if options.Enabled {
 			mode = sample.Mode

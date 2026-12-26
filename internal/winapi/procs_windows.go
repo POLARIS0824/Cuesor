@@ -48,7 +48,6 @@ var (
 	procGetAncestor           = user32.NewProc("GetAncestor")
 	procImmGetDefaultIMEWnd   = imm32.NewProc("ImmGetDefaultIMEWnd")
 	procMessageBoxW           = user32.NewProc("MessageBoxW")
-	procGetDoubleClickTime    = user32.NewProc("GetDoubleClickTime")
 )
 
 func callFailed(r1 uintptr, lastErr error) error {
