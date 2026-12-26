@@ -145,8 +145,8 @@ func (m *ViewModel) Render() {
 
 	ui.Column().Style(rootStyle).Children(func() {
 		// Header
-		ui.Row().Style(headerStyle).Children(func() {
-			ui.Text("Cuesor").Style(s.FontSize(16), s.FontWeight(s.Semibold))
+		ui.Row().Style(headerStyle).Role(ui.RoleBanner).Children(func() {
+			sectionHeading(1, "Cuesor", s.FontSize(16), s.FontWeight(s.Semibold))
 			ui.Spacer()
 			ui.Segmented(m.appearance,
 				i18n.AppearanceSystem(locale),
@@ -157,136 +157,153 @@ func (m *ViewModel) Render() {
 
 		// Scrollable body
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(bodyStyle).Children(func() {
+			ui.Column().Style(bodyStyle).Role(ui.RoleMain).Children(func() {
 				// Indicator section
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
-					ui.Text(i18n.SectionIndicatorTitle(locale)).Style(sectionTitleStyle, s.Grow(1))
-					ui.Switch(m.enabled, "").Label(i18n.AccessibilityIndicatorSwitch(locale))
-					ui.Text(func() string {
-						if m.enabled.Get() {
-							return i18n.SwitchEnabled(locale)
-						}
-						return i18n.SwitchPaused(locale)
-					}).Style(smallMutedStyle)
-				})
-
-				// Color editors
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(16)).Children(func() {
-					m.colorEditor(true)
-					m.colorEditor(false)
-				})
-
-				// Scheme selector
-				ui.Column().Style(s.Gap(10)).Children(func() {
-					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10)).Children(func() {
-						ui.Text(i18n.SchemeSelectorTitle(locale)).Style(labelStyle)
-						ui.Text(i18n.SchemeSelectorHint(locale)).Style(smallMutedStyle)
-						ui.Spacer()
-						ui.Button(i18n.SchemeResetButton(locale)).
-							Disabled(func() bool {
-								if m.elevating.Get() {
-									return true
+				settingsSection("", 16, func(section ui.Element) {
+					settingSwitchRow(switchRowConfig{
+						title:        i18n.SectionIndicatorTitle(locale),
+						titleStyles:  []s.Attr{sectionTitleStyle},
+						headingLevel: 2,
+						accessLabel:  i18n.AccessibilityIndicatorSwitch(locale),
+						signal:       m.enabled,
+						onTitle: func(heading ui.Element) {
+							section.LabelledBy(heading)
+						},
+						trailing: func() {
+							ui.Text(func() string {
+								if m.enabled.Get() {
+									return i18n.SwitchEnabled(locale)
 								}
-								active := m.activeScheme.Get()
-								schemes := m.schemes.Get()
-								defaults := settings.DefaultSchemes()
-								if active < 0 || active >= len(defaults) {
-									return true
-								}
-								return schemes[active] == defaults[active]
-							}).
-							OnClick(m.resetActiveScheme)
+								return i18n.SwitchPaused(locale)
+							}).Style(smallMutedStyle)
+						},
 					})
-					seg := ui.SegmentedBase(m.activeScheme)
-					seg.Group.Style(schemeRowStyle).
-						Label(i18n.SchemeSelectorTitle(locale)).
-						Children(func() {
-							for index := range names {
-								i := index
-								name := names[i]
-								seg.Segment().Label(i18n.AccessibilityScheme(locale, i+1, name)).
-									Style(schemeBtnStyle).
-									Disabled(func() bool { return m.elevating.Get() }).
-									Children(func() {
-										ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
-											ui.Text(name).Style(s.NoWrap(true), s.SingleLine(true))
-											ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Shrink(0)).Children(func() {
-												ui.Box().Style(chipStyle, s.Background(func() s.Color {
-													return s.Hex(m.schemes.Get()[i].ChineseColor)
-												}))
-												ui.Box().Style(chipStyle, s.Background(func() s.Color {
-													return s.Hex(m.schemes.Get()[i].EnglishColor)
-												}))
+
+					// Color editors
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(16)).Children(func() {
+						m.colorEditor(true)
+						m.colorEditor(false)
+					})
+
+					// Scheme selector
+					describedControlGroup(
+						3,
+						i18n.SchemeSelectorTitle(locale),
+						i18n.SchemeSelectorHint(locale),
+						func() {
+							ui.Button(i18n.SchemeResetButton(locale)).
+								Disabled(func() bool {
+									if m.elevating.Get() {
+										return true
+									}
+									active := m.activeScheme.Get()
+									schemes := m.schemes.Get()
+									defaults := settings.DefaultSchemes()
+									if active < 0 || active >= len(defaults) {
+										return true
+									}
+									return schemes[active] == defaults[active]
+								}).
+								OnClick(m.resetActiveScheme)
+						},
+						func() ui.Element {
+							seg := ui.SegmentedBase(m.activeScheme)
+							return seg.Group.Style(schemeRowStyle).
+								Label(i18n.SchemeSelectorTitle(locale)).
+								Children(func() {
+									for index := range names {
+										i := index
+										name := names[i]
+										seg.Segment().Label(i18n.AccessibilityScheme(locale, i+1, name)).
+											Style(schemeBtnStyle).
+											Disabled(func() bool { return m.elevating.Get() }).
+											Children(func() {
+												ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
+													ui.Text(name).Style(s.NoWrap(true), s.SingleLine(true))
+													ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Shrink(0)).Children(func() {
+														ui.Box().Style(chipStyle, s.Background(func() s.Color {
+															return s.Hex(m.schemes.Get()[i].ChineseColor)
+														}))
+														ui.Box().Style(chipStyle, s.Background(func() s.Color {
+															return s.Hex(m.schemes.Get()[i].EnglishColor)
+														}))
+													})
+												})
 											})
-										})
-									})
-							}
-						})
+									}
+								})
+						},
+					)
 				})
 
-				ui.Box().Style(separatorStyle)
+				semanticDivider()
 
 				// Connection status and sessions
-				ui.Dynamic(func() {
-					info := m.alertInfo()
-					ui.Column().Style(s.Gap(10)).Children(func() {
-						ui.Row().Style(
-							s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(10),
-							s.Padding(12), s.Radius(8), s.Background(s.Palette.Surface),
-							s.BorderWidth(0, 0, 0, 3), s.BorderColor(info.tone),
-						).Children(func() {
-							ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(info.tone), s.MarginTop(6))
-							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-								ui.Text(info.title).Style(s.FontWeight(s.Semibold))
-								if info.detail != "" {
-									ui.Text(info.detail).Style(smallMutedStyle)
-								}
-							})
-						})
-						sessions := m.sessions.Get()
-						for index, session := range sessions {
-							if index >= 3 {
-								break
-							}
-							ui.Text(fmt.Sprintf("%s  PID %d", shellDisplay(session.Shell, locale), session.PID)).Style(smallMutedStyle)
-						}
-						if len(sessions) > 3 {
-							ui.Text(i18n.MoreSessionsConnected(locale, len(sessions)-3)).Style(smallMutedStyle)
-						}
-						if info.showElevate {
-							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
-								ui.PrimaryButton(func() string {
-									if m.elevating.Get() {
-										return i18n.BtnRequestingElevation(locale)
+				settingsSection(i18n.RegionConnectionStatus(locale), 0, func(_ ui.Element) {
+					ui.Dynamic(func() {
+						info := m.alertInfo()
+						ui.Column().Style(s.Gap(10)).Children(func() {
+							ui.Row().Style(
+								s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(10),
+								s.Padding(12), s.Radius(8), s.Background(s.Palette.Surface),
+								s.BorderWidth(0, 0, 0, 3), s.BorderColor(info.tone),
+							).Children(func() {
+								ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(info.tone), s.MarginTop(6))
+								ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+									ui.Text(info.title).Style(s.FontWeight(s.Semibold))
+									if info.detail != "" {
+										ui.Text(info.detail).Style(smallMutedStyle)
 									}
-									return i18n.BtnRestartElevated(locale)
-								}).Disabled(func() bool { return m.elevating.Get() }).OnClick(m.Elevate)
+								})
 							})
-						}
+							sessions := m.sessions.Get()
+							if len(sessions) > 0 {
+								visible := min(len(sessions), 3)
+								items := make([]string, 0, visible+1)
+								for _, session := range sessions[:visible] {
+									items = append(items, fmt.Sprintf("%s  PID %d", shellDisplay(session.Shell, locale), session.PID))
+								}
+								if len(sessions) > 3 {
+									items = append(items, i18n.MoreSessionsConnected(locale, len(sessions)-3))
+								}
+								sessionList(i18n.AccessibilityConnectedSessions(locale), items)
+							}
+							if info.showElevate {
+								ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
+									ui.PrimaryButton(func() string {
+										if m.elevating.Get() {
+											return i18n.BtnRequestingElevation(locale)
+										}
+										return i18n.BtnRestartElevated(locale)
+									}).Disabled(func() bool { return m.elevating.Get() }).OnClick(m.Elevate)
+								})
+							}
+						})
 					})
 				})
 
-				ui.Box().Style(separatorStyle)
+				semanticDivider()
 
-				// Autostart
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
-					ui.Text(i18n.SectionAutostartTitle(locale)).Style(s.Grow(1))
-					ui.Switch(m.autoStart, "").Label(i18n.AccessibilityAutostartSwitch(locale))
-				})
-
-				// Admin mode
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-						ui.Text(i18n.SectionAdminTitle(locale))
-						ui.Text(i18n.SectionAdminDesc(locale)).Style(smallMutedStyle)
+				// Startup and permissions
+				settingsSection(i18n.RegionStartupSettings(locale), 16, func(_ ui.Element) {
+					settingSwitchRow(switchRowConfig{
+						title:       i18n.SectionAutostartTitle(locale),
+						accessLabel: i18n.AccessibilityAutostartSwitch(locale),
+						signal:      m.autoStart,
 					})
-					ui.Switch(m.runAsAdmin, "").Label(i18n.AccessibilityAdminSwitch(locale))
+
+					settingSwitchRow(switchRowConfig{
+						title:       i18n.SectionAdminTitle(locale),
+						description: i18n.SectionAdminDesc(locale),
+						accessLabel: i18n.AccessibilityAdminSwitch(locale),
+						signal:      m.runAsAdmin,
+					})
 				})
 			})
 		})
 
 		// Footer notice
-		ui.Row().Style(footerStyle).Children(func() {
+		ui.Row().Style(footerStyle).Role(ui.RoleContentInfo).Children(func() {
 			ui.Text(func() string { return m.notice.Get() }).Style(
 				s.FontSize(12),
 				s.TextColor(func() s.Color {
@@ -333,10 +350,10 @@ func (m *ViewModel) colorEditor(chinese bool) {
 		colorSignal = m.englishColor
 	}
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8)).Children(func() {
-		ui.Text(label).Style(labelStyle)
+		sectionHeading(3, label, labelStyle)
 		ui.Column().Style(previewBoxStyle).Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(">").Style(mutedStyle)
+				ui.Text(">").Style(mutedStyle).AccessHidden(true)
 				ui.Text(sample)
 				ui.Box().Style(s.Width(8), s.Height(20), s.Background(func() s.Color {
 					return colorSignal.Get()

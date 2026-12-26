@@ -251,3 +251,15 @@ func SectionAdminDesc(locale Locale) string {
 func AccessibilityAdminSwitch(locale Locale) string {
 	return SectionAdminTitle(locale)
 }
+
+func RegionConnectionStatus(locale Locale) string {
+	return pick(locale, "连接状态", "Connection Status")
+}
+
+func RegionStartupSettings(locale Locale) string {
+	return pick(locale, "启动与权限", "Startup and Permissions")
+}
+
+func AccessibilityConnectedSessions(locale Locale) string {
+	return pick(locale, "已接入的终端会话", "Connected terminal sessions")
+}
