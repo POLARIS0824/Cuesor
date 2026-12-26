@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -296,37 +298,298 @@ func ShowError(message string) {
 	_ = r1
 }
 
-// Identity scopes mutex and event names to the current user and integrity
-// level, as the Rust engine did.
-func Identity() (string, error) {
+type tokenOwner struct {
+	Owner *windows.SID
+}
+
+type processSecurity struct {
+	UserSID      string
+	OwnerSID     string
+	IntegritySID string
+	Elevated     bool
+}
+
+func currentProcessSecurity() (processSecurity, error) {
 	current, err := windows.GetCurrentProcess()
 	if err != nil {
-		return "", err
+		return processSecurity{}, err
 	}
 	var token windows.Token
 	if err := windows.OpenProcessToken(current, windows.TOKEN_QUERY, &token); err != nil {
-		return "", err
+		return processSecurity{}, err
 	}
 	defer token.Close()
+
 	user, err := token.GetTokenUser()
 	if err != nil {
-		return "", err
+		return processSecurity{}, err
 	}
+	userSID := user.User.Sid.String()
+
+	ownerSID := userSID
+	var ownerSize uint32
+	_ = windows.GetTokenInformation(token, windows.TokenOwner, nil, 0, &ownerSize)
+	if ownerSize > 0 {
+		ownerBuf := make([]byte, ownerSize)
+		if err := windows.GetTokenInformation(token, windows.TokenOwner, &ownerBuf[0], ownerSize, &ownerSize); err == nil {
+			owner := (*tokenOwner)(unsafe.Pointer(&ownerBuf[0]))
+			if owner.Owner != nil {
+				ownerSID = owner.Owner.String()
+			}
+		}
+	}
+
 	var size uint32
 	_ = windows.GetTokenInformation(token, windows.TokenIntegrityLevel, nil, 0, &size)
 	if size == 0 {
-		return "", errors.New("could not determine token information size")
+		return processSecurity{}, errors.New("could not determine token information size")
 	}
 	buffer := make([]byte, size)
 	if err := windows.GetTokenInformation(token, windows.TokenIntegrityLevel, &buffer[0], size, &size); err != nil {
-		return "", err
+		return processSecurity{}, err
 	}
 	label := (*windows.Tokenmandatorylabel)(unsafe.Pointer(&buffer[0]))
 	integrity := ""
 	if label.Label.Sid != nil {
 		integrity = label.Label.Sid.String()
 	}
-	return user.User.Sid.String() + "-" + integrity + "-", nil
+
+	return processSecurity{
+		UserSID:      userSID,
+		OwnerSID:     ownerSID,
+		IntegritySID: integrity,
+		Elevated:     token.IsElevated(),
+	}, nil
+}
+
+func buildKernelObjectSDDL(userSID, integritySID string, elevated bool) (string, error) {
+	var dacl string
+	if elevated {
+		dacl = "D:P(A;;GA;;;BA)(A;;GA;;;SY)"
+	} else {
+		if userSID == "" {
+			return "", errors.New("missing user SID for security descriptor")
+		}
+		dacl = "D:P(A;;GA;;;" + userSID + ")"
+	}
+	if integritySID != "" {
+		return dacl + "S:(ML;;NW;;;" + integritySID + ")", nil
+	}
+	return dacl, nil
+}
+
+// KernelObjectSecurityAttributes builds explicit Windows security attributes
+// restricting named synchronization objects to the current user (or
+// Administrators and SYSTEM when elevated) with a mandatory integrity label
+// matching the current process.
+func KernelObjectSecurityAttributes() (*windows.SecurityAttributes, error) {
+	sec, err := currentProcessSecurity()
+	if err != nil {
+		return nil, err
+	}
+	sddl, err := buildKernelObjectSDDL(sec.UserSID, sec.IntegritySID, sec.Elevated)
+	if err != nil {
+		return nil, err
+	}
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	if err != nil {
+		return nil, err
+	}
+	return &windows.SecurityAttributes{
+		Length:             uint32(unsafe.Sizeof(windows.SecurityAttributes{})),
+		SecurityDescriptor: sd,
+		InheritHandle:      0,
+	}, nil
+}
+
+const (
+	elevatedNamespaceBoundary = "CuesorElevated"
+	elevatedNamespaceAlias    = "CuesorElevated"
+)
+
+var (
+	namespaceOnce   sync.Once
+	namespacePrefix = `Local\`
+	namespaceHandle windows.Handle
+)
+
+func openOrCreatePrivateNamespace(boundaryName, aliasPrefix string, sa *windows.SecurityAttributes) (windows.Handle, error) {
+	adminSID, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		return 0, err
+	}
+	boundaryPtr := utf16Ptr(boundaryName)
+	r1, _, lastErr := procCreateBoundaryDescriptorW.Call(uintptr(unsafe.Pointer(boundaryPtr)), 0)
+	if r1 == 0 {
+		return 0, callFailed(r1, lastErr)
+	}
+	bd := windows.Handle(r1)
+	defer func() {
+		if bd != 0 {
+			_, _, _ = procDeleteBoundaryDescriptor.Call(uintptr(bd))
+		}
+	}()
+
+	r1, _, lastErr = procAddSIDToBoundaryDescriptor.Call(
+		uintptr(unsafe.Pointer(&bd)),
+		uintptr(unsafe.Pointer(adminSID)),
+	)
+	if r1 == 0 {
+		return 0, callFailed(r1, lastErr)
+	}
+
+	aliasPtr := utf16Ptr(aliasPrefix)
+	r1, _, lastErr = procCreatePrivateNamespaceW.Call(
+		uintptr(unsafe.Pointer(sa)),
+		uintptr(bd),
+		uintptr(unsafe.Pointer(aliasPtr)),
+	)
+	if r1 != 0 {
+		return windows.Handle(r1), nil
+	}
+	if errors.Is(lastErr, windows.ERROR_ALREADY_EXISTS) {
+		r2, _, openErr := procOpenPrivateNamespaceW.Call(
+			uintptr(bd),
+			uintptr(unsafe.Pointer(aliasPtr)),
+		)
+		if r2 != 0 {
+			return windows.Handle(r2), nil
+		}
+		return 0, callFailed(r2, openErr)
+	}
+	return 0, callFailed(r1, lastErr)
+}
+
+func closePrivateNamespace(handle windows.Handle) {
+	if handle != 0 && handle != windows.InvalidHandle {
+		_, _, _ = procClosePrivateNamespace.Call(uintptr(handle), 0)
+	}
+}
+
+// KernelObjectNamespacePrefix returns the elevated private object namespace
+// prefix when running elevated and the private namespace is available, or
+// `Local\` otherwise.
+func KernelObjectNamespacePrefix() string {
+	namespaceOnce.Do(func() {
+		sec, err := currentProcessSecurity()
+		if err != nil || !sec.Elevated {
+			return
+		}
+		sa, err := KernelObjectSecurityAttributes()
+		if err != nil {
+			return
+		}
+		handle, err := openOrCreatePrivateNamespace(elevatedNamespaceBoundary, elevatedNamespaceAlias, sa)
+		if err != nil {
+			return
+		}
+		namespaceHandle = handle
+		namespacePrefix = elevatedNamespaceAlias + `\`
+	})
+	return namespacePrefix
+}
+
+func extractMandatoryLabelSID(sd *windows.SECURITY_DESCRIPTOR) (string, bool) {
+	if sd == nil {
+		return "", false
+	}
+	defer runtime.KeepAlive(sd)
+	sacl, _, err := sd.SACL()
+	if err != nil || sacl == nil {
+		return "", false
+	}
+	const systemMandatoryLabelAceType = 0x11
+	for i := uint32(0); i < uint32(sacl.AceCount); i++ {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(sacl, i, &ace); err != nil || ace == nil {
+			continue
+		}
+		if ace.Header.AceType != systemMandatoryLabelAceType {
+			continue
+		}
+		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+		if sid.IsValid() {
+			return sid.String(), true
+		}
+	}
+	return "", false
+}
+
+func verifySecurityMatch(ownerSID, labelSID, expectedOwnerSID, expectedIntegritySID string) error {
+	if expectedOwnerSID == "" || ownerSID != expectedOwnerSID {
+		return fmt.Errorf("unexpected kernel object owner %q (want %q)", ownerSID, expectedOwnerSID)
+	}
+	if expectedIntegritySID != "" && labelSID != expectedIntegritySID {
+		return fmt.Errorf("unexpected kernel object integrity label %q (want %q)", labelSID, expectedIntegritySID)
+	}
+	return nil
+}
+
+// VerifyKernelObjectSecurity verifies that handle (opened with READ_CONTROL)
+// is owned by the current process's default owner and carries a mandatory
+// integrity label matching the current process.
+func VerifyKernelObjectSecurity(handle windows.Handle) error {
+	sec, err := currentProcessSecurity()
+	if err != nil {
+		return err
+	}
+	sd, err := windows.GetSecurityInfo(
+		handle,
+		windows.SE_KERNEL_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION|windows.LABEL_SECURITY_INFORMATION,
+	)
+	if err != nil {
+		return err
+	}
+	owner, _, err := sd.Owner()
+	if err != nil || owner == nil {
+		return errors.New("kernel object owner missing")
+	}
+	labelSID, ok := extractMandatoryLabelSID(sd)
+	if !ok && sec.IntegritySID != "" {
+		return errors.New("kernel object mandatory integrity label missing")
+	}
+	return verifySecurityMatch(owner.String(), labelSID, sec.OwnerSID, sec.IntegritySID)
+}
+
+// CreateExclusiveEvent creates a new named or unnamed event with sa, closing
+// any returned handle if CreateEvent fails (including ERROR_ALREADY_EXISTS).
+func CreateExclusiveEvent(sa *windows.SecurityAttributes, manualReset, initialState uint32, name string) (windows.Handle, error) {
+	var namePtr *uint16
+	if name != "" {
+		namePtr = utf16Ptr(name)
+	}
+	handle, err := windows.CreateEvent(sa, manualReset, initialState, namePtr)
+	if err != nil {
+		closeHandle(handle)
+		return 0, err
+	}
+	return handle, nil
+}
+
+// CreateExclusiveMutex creates a new named or unnamed mutex with sa, closing
+// any returned handle if CreateMutex fails (including ERROR_ALREADY_EXISTS).
+func CreateExclusiveMutex(sa *windows.SecurityAttributes, initialOwner bool, name string) (windows.Handle, error) {
+	var namePtr *uint16
+	if name != "" {
+		namePtr = utf16Ptr(name)
+	}
+	handle, err := windows.CreateMutex(sa, initialOwner, namePtr)
+	if err != nil {
+		closeHandle(handle)
+		return 0, err
+	}
+	return handle, nil
+}
+
+// Identity scopes mutex and event names to the current user and integrity
+// level, as the Rust engine did.
+func Identity() (string, error) {
+	sec, err := currentProcessSecurity()
+	if err != nil {
+		return "", err
+	}
+	return sec.UserSID + "-" + sec.IntegritySID + "-", nil
 }
 
 // ConsoleLease elects one worker per console. The bool is false when another
@@ -336,11 +599,14 @@ func ConsoleLease() (windows.Handle, bool, error) {
 	if err != nil {
 		return 0, false, err
 	}
-	name := fmt.Sprintf(`Local\Cuesor-console-%s-%d`, identity, uintptr(ConsoleWindow()))
-	handle, err := windows.CreateMutex(nil, false, utf16Ptr(name))
+	sa, err := KernelObjectSecurityAttributes()
+	if err != nil {
+		return 0, false, err
+	}
+	name := fmt.Sprintf(`%sCuesor-console-%s-%d`, KernelObjectNamespacePrefix(), identity, uintptr(ConsoleWindow()))
+	handle, err := CreateExclusiveMutex(sa, false, name)
 	if err != nil {
 		if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
-			closeHandle(handle)
 			return 0, false, nil
 		}
 		return 0, false, err

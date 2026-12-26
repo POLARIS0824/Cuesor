@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -906,5 +907,146 @@ func TestWaitForWorkersAndCloseTimingRegression(t *testing.T) {
 	}
 	if elapsed >= 750*time.Millisecond {
 		t.Fatalf("parallel signaled wait took %v, want < 750ms", elapsed)
+	}
+}
+
+func TestStopNonceGenerationAndValidation(t *testing.T) {
+	first, err := GenerateStopNonce()
+	if err != nil {
+		t.Fatalf("GenerateStopNonce: %v", err)
+	}
+	second, err := GenerateStopNonce()
+	if err != nil {
+		t.Fatalf("GenerateStopNonce (second): %v", err)
+	}
+	if !ValidStopNonce(first) || !ValidStopNonce(second) {
+		t.Fatalf("generated nonces invalid: %q, %q", first, second)
+	}
+	if first == second {
+		t.Fatalf("generated identical nonces: %q", first)
+	}
+
+	invalid := []string{
+		"",
+		"short",
+		strings.Repeat("a", 31),
+		strings.Repeat("a", 33),
+		strings.Repeat("A", 32),
+		strings.Repeat("g", 32),
+		`0123456789abcdef0123456789abcd\f`,
+	}
+	for _, candidate := range invalid {
+		if ValidStopNonce(candidate) {
+			t.Errorf("ValidStopNonce(%q) = true, want false", candidate)
+		}
+	}
+
+	name := StopEventName("S-1-5-21-test-S-1-16-8192-", first)
+	if !strings.HasPrefix(name, winapi.KernelObjectNamespacePrefix()) {
+		t.Errorf("StopEventName = %q, want prefix %q", name, winapi.KernelObjectNamespacePrefix())
+	}
+	if !strings.HasSuffix(name, "-"+first) {
+		t.Errorf("StopEventName = %q, want suffix -%s", name, first)
+	}
+}
+
+func TestRunWorkerRejectsInvalidStopNonce(t *testing.T) {
+	err := RunWorker(WorkerArgs{
+		ControllerPID: uint32(os.Getpid()),
+		Created:       1,
+		ShellPID:      uint32(os.Getpid()),
+		ShellCreated:  1,
+		Console:       1,
+		StopNonce:     "",
+	})
+	if err == nil {
+		t.Fatal("RunWorker with empty StopNonce succeeded, want error")
+	}
+	err = RunWorker(WorkerArgs{
+		ControllerPID: uint32(os.Getpid()),
+		Created:       1,
+		ShellPID:      uint32(os.Getpid()),
+		ShellCreated:  1,
+		Console:       1,
+		StopNonce:     "not-a-valid-nonce",
+	})
+	if err == nil {
+		t.Fatal("RunWorker with malformed StopNonce succeeded, want error")
+	}
+}
+
+func TestOpenVerifiedEventAndIsReadyRejectUntrustedOrMismatchedEvents(t *testing.T) {
+	identity, err := winapi.Identity()
+	if err != nil {
+		t.Fatalf("winapi.Identity: %v", err)
+	}
+	sa, err := winapi.KernelObjectSecurityAttributes()
+	if err != nil {
+		t.Fatalf("winapi.KernelObjectSecurityAttributes: %v", err)
+	}
+	nonceA, err := GenerateStopNonce()
+	if err != nil {
+		t.Fatalf("GenerateStopNonce: %v", err)
+	}
+	nonceB, err := GenerateStopNonce()
+	if err != nil {
+		t.Fatalf("GenerateStopNonce: %v", err)
+	}
+
+	// Pre-created untrusted stop event (nil security attributes) must be rejected.
+	untrustedStopName := StopEventName(identity, nonceA)
+	untrustedStop, err := windows.CreateEvent(nil, 1, 1, winapi.UTF16Ptr(untrustedStopName))
+	if err != nil {
+		t.Fatalf("CreateEvent(untrusted stop): %v", err)
+	}
+	if h, err := openVerifiedEvent(untrustedStopName); err == nil {
+		_ = windows.CloseHandle(h)
+		_ = windows.CloseHandle(untrustedStop)
+		t.Fatal("openVerifiedEvent accepted untrusted stop event with nil security attributes")
+	}
+	_ = windows.CloseHandle(untrustedStop)
+
+	// Trusted stop event with nonceA must be accepted for nonceA and rejected for nonceB.
+	trustedStop, err := winapi.CreateExclusiveEvent(sa, 1, 0, untrustedStopName)
+	if err != nil {
+		t.Fatalf("CreateExclusiveEvent(trusted stop): %v", err)
+	}
+	defer func() { _ = windows.CloseHandle(trustedStop) }()
+
+	opened, err := openVerifiedEvent(StopEventName(identity, nonceA))
+	if err != nil {
+		t.Fatalf("openVerifiedEvent(trusted stop): %v", err)
+	}
+	_ = windows.CloseHandle(opened)
+
+	if h, err := openVerifiedEvent(StopEventName(identity, nonceB)); err == nil {
+		_ = windows.CloseHandle(h)
+		t.Fatal("openVerifiedEvent opened event with mismatched stop nonce")
+	}
+
+	// Pre-created untrusted ready event must not be reported ready by isReady.
+	session := ConsoleSession{
+		Console: uintptr(0xC0000000 + os.Getpid()),
+		Created: uint64(time.Now().UnixNano()),
+	}
+	readyName := readyEventName(identity, session.Console, session.Created)
+	untrustedReady, err := windows.CreateEvent(nil, 1, 0, winapi.UTF16Ptr(readyName))
+	if err != nil {
+		t.Fatalf("CreateEvent(untrusted ready): %v", err)
+	}
+	if isReady(session) {
+		_ = windows.CloseHandle(untrustedReady)
+		t.Fatal("isReady reported true for untrusted pre-created ready event")
+	}
+	_ = windows.CloseHandle(untrustedReady)
+
+	// Trusted ready event created with explicit SecurityAttributes must be reported ready.
+	trustedReady, err := winapi.CreateExclusiveEvent(sa, 1, 0, readyName)
+	if err != nil {
+		t.Fatalf("CreateExclusiveEvent(trusted ready): %v", err)
+	}
+	defer func() { _ = windows.CloseHandle(trustedReady) }()
+	if !isReady(session) {
+		t.Fatal("isReady reported false for trusted ready event")
 	}
 }

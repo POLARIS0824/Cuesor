@@ -144,58 +144,66 @@ type workerErrorReport struct {
 	Error         string `json:"error"`
 }
 
-func runWorkerCommand(args []string) int {
-	if len(args) != 7 {
-		fmt.Fprintln(os.Stderr, "invalid controller arguments")
-		return 1
+func parseWorkerArgs(args []string) (engine.WorkerArgs, error) {
+	if len(args) != 8 {
+		return engine.WorkerArgs{}, errors.New("invalid controller arguments")
 	}
 	controllerPID, err := strconv.ParseUint(args[1], 10, 32)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid controller arguments:", err)
-		return 1
+		return engine.WorkerArgs{}, fmt.Errorf("invalid controller arguments: %w", err)
 	}
 	created, err := strconv.ParseUint(args[2], 10, 64)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid controller arguments:", err)
-		return 1
+		return engine.WorkerArgs{}, fmt.Errorf("invalid controller arguments: %w", err)
 	}
 	directory := args[3]
 	shellPID, err := strconv.ParseUint(args[4], 10, 32)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid controller arguments:", err)
-		return 1
+		return engine.WorkerArgs{}, fmt.Errorf("invalid controller arguments: %w", err)
 	}
 	shellCreated, err := strconv.ParseUint(args[5], 10, 64)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid controller arguments:", err)
-		return 1
+		return engine.WorkerArgs{}, fmt.Errorf("invalid controller arguments: %w", err)
 	}
 	console, err := strconv.ParseUint(args[6], 10, 64)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid controller arguments:", err)
-		return 1
+		return engine.WorkerArgs{}, fmt.Errorf("invalid controller arguments: %w", err)
 	}
-	workerErr := engine.RunWorker(engine.WorkerArgs{
+	stopNonce := args[7]
+	if !engine.ValidStopNonce(stopNonce) {
+		return engine.WorkerArgs{}, errors.New("invalid controller arguments: invalid stop nonce")
+	}
+	return engine.WorkerArgs{
 		ControllerPID: uint32(controllerPID),
 		Created:       created,
 		Directory:     directory,
 		ShellPID:      uint32(shellPID),
 		ShellCreated:  shellCreated,
 		Console:       uintptr(console),
-	})
+		StopNonce:     stopNonce,
+	}, nil
+}
+
+func runWorkerCommand(args []string) int {
+	workerArgs, err := parseWorkerArgs(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	workerErr := engine.RunWorker(workerArgs)
 	if workerErr == nil {
 		return 0
 	}
-	if directory == "" {
+	if workerArgs.Directory == "" {
 		return 1
 	}
 	report := workerErrorReport{
-		ControllerPID: uint32(controllerPID),
+		ControllerPID: workerArgs.ControllerPID,
 		WorkerPID:     uint32(os.Getpid()),
 		ShellPID:      args[4],
 		Error:         workerErr.Error(),
 	}
-	if err := settings.WriteJSON(filepath.Join(directory, "last-worker-error.json"), report); err != nil {
+	if err := settings.WriteJSON(filepath.Join(workerArgs.Directory, "last-worker-error.json"), report); err != nil {
 		fmt.Fprintln(os.Stderr, errors.Join(workerErr, err))
 	}
 	return 1

@@ -29,6 +29,7 @@ type ControllerOptions struct {
 	Directory        string
 	ControllerHandle windows.Handle
 	StopEvent        windows.Handle
+	StopNonce        string
 	OnStatus         func(RuntimeStatus)
 }
 
@@ -210,6 +211,7 @@ func RunController(opts ControllerOptions) error {
 					strconv.FormatUint(uint64(discovered.ShellPID), 10),
 					strconv.FormatUint(discovered.Created, 10),
 					strconv.FormatUint(uint64(discovered.Console), 10),
+					opts.StopNonce,
 				}
 				process, err := winapi.SpawnHidden(arguments)
 				if err != nil {

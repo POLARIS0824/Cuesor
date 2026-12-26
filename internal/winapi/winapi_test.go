@@ -3,9 +3,12 @@
 package winapi
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -487,4 +490,190 @@ func BenchmarkWindowSamplerFocusedChinese(b *testing.B) {
 			b.Fatalf("Mode = %v, want %v", sample.Mode, ime.Chinese)
 		}
 	}
+}
+
+func TestBuildKernelObjectSDDL(t *testing.T) {
+	elevatedSDDL, err := buildKernelObjectSDDL("S-1-5-21-1-2-3-1001", "S-1-16-12288", true)
+	if err != nil {
+		t.Fatalf("elevated buildKernelObjectSDDL error: %v", err)
+	}
+	wantElevated := "D:P(A;;GA;;;BA)(A;;GA;;;SY)S:(ML;;NW;;;S-1-16-12288)"
+	if elevatedSDDL != wantElevated {
+		t.Errorf("elevated SDDL = %q, want %q", elevatedSDDL, wantElevated)
+	}
+	if _, err := windows.SecurityDescriptorFromString(elevatedSDDL); err != nil {
+		t.Errorf("elevated SDDL rejected by Windows: %v", err)
+	}
+
+	userSDDL, err := buildKernelObjectSDDL("S-1-5-21-1-2-3-1001", "S-1-16-8192", false)
+	if err != nil {
+		t.Fatalf("non-elevated buildKernelObjectSDDL error: %v", err)
+	}
+	wantUser := "D:P(A;;GA;;;S-1-5-21-1-2-3-1001)S:(ML;;NW;;;S-1-16-8192)"
+	if userSDDL != wantUser {
+		t.Errorf("non-elevated SDDL = %q, want %q", userSDDL, wantUser)
+	}
+	if _, err := windows.SecurityDescriptorFromString(userSDDL); err != nil {
+		t.Errorf("non-elevated SDDL rejected by Windows: %v", err)
+	}
+
+	if _, err := buildKernelObjectSDDL("", "S-1-16-8192", false); err == nil {
+		t.Error("expected error when non-elevated userSID is empty")
+	}
+}
+
+func TestVerifySecurityMatch(t *testing.T) {
+	if err := verifySecurityMatch("S-1-5-32-544", "S-1-16-12288", "S-1-5-32-544", "S-1-16-12288"); err != nil {
+		t.Errorf("exact match failed: %v", err)
+	}
+	if err := verifySecurityMatch("S-1-5-21-1-2-3-1001", "S-1-16-12288", "S-1-5-32-544", "S-1-16-12288"); err == nil {
+		t.Error("owner mismatch succeeded, want error")
+	}
+	if err := verifySecurityMatch("S-1-5-32-544", "S-1-16-8192", "S-1-5-32-544", "S-1-16-12288"); err == nil {
+		t.Error("integrity mismatch succeeded, want error")
+	}
+	if err := verifySecurityMatch("S-1-5-32-544", "", "S-1-5-32-544", "S-1-16-12288"); err == nil {
+		t.Error("missing integrity label succeeded, want error")
+	}
+}
+
+func TestKernelObjectSecurityAttributesAndVerify(t *testing.T) {
+	sec, err := currentProcessSecurity()
+	if err != nil {
+		t.Fatalf("currentProcessSecurity: %v", err)
+	}
+	sa, err := KernelObjectSecurityAttributes()
+	if err != nil {
+		t.Fatalf("KernelObjectSecurityAttributes: %v", err)
+	}
+	if sa == nil || sa.SecurityDescriptor == nil || !sa.SecurityDescriptor.IsValid() {
+		t.Fatalf("invalid SecurityAttributes: %+v", sa)
+	}
+	if sa.Length != uint32(unsafe.Sizeof(windows.SecurityAttributes{})) {
+		t.Errorf("SecurityAttributes.Length = %d, want %d", sa.Length, unsafe.Sizeof(windows.SecurityAttributes{}))
+	}
+	if label, ok := extractMandatoryLabelSID(sa.SecurityDescriptor); !ok || label != sec.IntegritySID {
+		t.Errorf("extractMandatoryLabelSID = (%q, %v), want (%q, true)", label, ok, sec.IntegritySID)
+	}
+
+	prefix := KernelObjectNamespacePrefix()
+	if !strings.HasSuffix(prefix, `\`) {
+		t.Fatalf("KernelObjectNamespacePrefix = %q, want trailing backslash", prefix)
+	}
+
+	// Trusted event created with explicit SecurityAttributes must pass verification.
+	trustedName := fmt.Sprintf(`%sCuesor-test-trusted-%d`, prefix, os.Getpid())
+	trusted, err := CreateExclusiveEvent(sa, 1, 0, trustedName)
+	if err != nil {
+		t.Fatalf("CreateExclusiveEvent(trusted): %v", err)
+	}
+	defer closeHandle(trusted)
+
+	if err := VerifyKernelObjectSecurity(trusted); err != nil {
+		t.Errorf("VerifyKernelObjectSecurity(trusted) = %v, want nil", err)
+	}
+	opened, err := windows.OpenEvent(windows.SYNCHRONIZE|windows.READ_CONTROL, false, utf16Ptr(trustedName))
+	if err != nil {
+		t.Fatalf("OpenEvent(trusted): %v", err)
+	}
+	defer closeHandle(opened)
+	if err := VerifyKernelObjectSecurity(opened); err != nil {
+		t.Errorf("VerifyKernelObjectSecurity(opened trusted) = %v, want nil", err)
+	}
+
+	// Event created with nil security attributes lacks our mandatory label and must be rejected.
+	untrustedName := fmt.Sprintf(`Local\Cuesor-test-untrusted-%d`, os.Getpid())
+	untrusted, err := windows.CreateEvent(nil, 1, 0, utf16Ptr(untrustedName))
+	if err != nil {
+		t.Fatalf("CreateEvent(untrusted): %v", err)
+	}
+	defer closeHandle(untrusted)
+	if err := VerifyKernelObjectSecurity(untrusted); err == nil {
+		t.Error("VerifyKernelObjectSecurity(nil SA event) = nil, want error")
+	}
+
+	// Event created with a lower integrity label (Low, S-1-16-4096) must be rejected.
+	if sec.IntegritySID != "" && sec.IntegritySID != "S-1-16-4096" {
+		lowSDDL, err := buildKernelObjectSDDL(sec.UserSID, "S-1-16-4096", sec.Elevated)
+		if err != nil {
+			t.Fatalf("buildKernelObjectSDDL(low): %v", err)
+		}
+		lowSD, err := windows.SecurityDescriptorFromString(lowSDDL)
+		if err != nil {
+			t.Fatalf("SecurityDescriptorFromString(low): %v", err)
+		}
+		lowSA := &windows.SecurityAttributes{
+			Length:             uint32(unsafe.Sizeof(windows.SecurityAttributes{})),
+			SecurityDescriptor: lowSD,
+		}
+		lowName := fmt.Sprintf(`Local\Cuesor-test-low-%d`, os.Getpid())
+		lowEvent, err := CreateExclusiveEvent(lowSA, 1, 0, lowName)
+		if err != nil {
+			t.Fatalf("CreateExclusiveEvent(low): %v", err)
+		}
+		defer closeHandle(lowEvent)
+		if err := VerifyKernelObjectSecurity(lowEvent); err == nil {
+			t.Error("VerifyKernelObjectSecurity(low integrity event) = nil, want error")
+		}
+	}
+}
+
+func TestCreateExclusiveClosesHandleOnAlreadyExists(t *testing.T) {
+	sa, err := KernelObjectSecurityAttributes()
+	if err != nil {
+		t.Fatalf("KernelObjectSecurityAttributes: %v", err)
+	}
+	prefix := KernelObjectNamespacePrefix()
+
+	t.Run("event", func(t *testing.T) {
+		name := fmt.Sprintf(`%sCuesor-test-dup-event-%d`, prefix, os.Getpid())
+		first, err := CreateExclusiveEvent(sa, 1, 0, name)
+		if err != nil {
+			t.Fatalf("first CreateExclusiveEvent: %v", err)
+		}
+		dup, err := CreateExclusiveEvent(sa, 1, 0, name)
+		if !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+			closeHandle(first)
+			closeHandle(dup)
+			t.Fatalf("second CreateExclusiveEvent err = %v, want ERROR_ALREADY_EXISTS", err)
+		}
+		if dup != 0 {
+			closeHandle(first)
+			closeHandle(dup)
+			t.Fatalf("second CreateExclusiveEvent returned non-zero handle %v", dup)
+		}
+		// Closing first must destroy the kernel object, proving dup was closed.
+		closeHandle(first)
+		recreated, err := CreateExclusiveEvent(sa, 1, 0, name)
+		if err != nil {
+			t.Fatalf("recreated CreateExclusiveEvent err = %v, want nil (duplicate handle leaked?)", err)
+		}
+		closeHandle(recreated)
+	})
+
+	t.Run("mutex", func(t *testing.T) {
+		name := fmt.Sprintf(`%sCuesor-test-dup-mutex-%d`, prefix, os.Getpid())
+		first, err := CreateExclusiveMutex(sa, false, name)
+		if err != nil {
+			t.Fatalf("first CreateExclusiveMutex: %v", err)
+		}
+		dup, err := CreateExclusiveMutex(sa, false, name)
+		if !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+			closeHandle(first)
+			closeHandle(dup)
+			t.Fatalf("second CreateExclusiveMutex err = %v, want ERROR_ALREADY_EXISTS", err)
+		}
+		if dup != 0 {
+			closeHandle(first)
+			closeHandle(dup)
+			t.Fatalf("second CreateExclusiveMutex returned non-zero handle %v", dup)
+		}
+		// Closing first must destroy the kernel object, proving dup was closed.
+		closeHandle(first)
+		recreated, err := CreateExclusiveMutex(sa, false, name)
+		if err != nil {
+			t.Fatalf("recreated CreateExclusiveMutex err = %v, want nil (duplicate handle leaked?)", err)
+		}
+		closeHandle(recreated)
+	})
 }
