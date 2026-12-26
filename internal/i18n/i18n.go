@@ -49,7 +49,7 @@ func SchemeNames(locale Locale) [6]string {
 }
 
 func TrayTooltip(locale Locale) string {
-	return pick(locale, "Cuesor 双击打开设置，右键打开菜单", "Cuesor: Double-click to open settings, right-click for menu")
+	return pick(locale, "Cuesor 单击打开设置，右键打开菜单", "Cuesor: Click to open settings, right-click for menu")
 }
 
 func TrayErrorIcon(locale Locale) string {
