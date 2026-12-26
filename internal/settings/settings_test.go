@@ -504,3 +504,299 @@ func TestDataDirectoryUsesLocalAppDataWhenNotElevatedAndOverrideUnset(t *testing
 		t.Fatalf("DataDirectory() = %q, want %q", got, want)
 	}
 }
+
+func stubLoaderHooks(t *testing.T, readFn func(string) ([]byte, error), parseFn func([]byte) (Settings, error)) {
+	t.Helper()
+	origRead := readSettingsFile
+	origParse := parseSettings
+	if readFn != nil {
+		readSettingsFile = readFn
+	}
+	if parseFn != nil {
+		parseSettings = parseFn
+	}
+	t.Cleanup(func() {
+		readSettingsFile = origRead
+		parseSettings = origParse
+	})
+}
+
+func TestLoaderCachesUnchangedSettingsAndSkipsReparsing(t *testing.T) {
+	dir := tempDir(t)
+	initial := Default()
+	initial.Appearance = AppearanceDark
+	initial.CustomizeColor(true, 0x112233)
+	if err := initial.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	reads := 0
+	parses := 0
+	origRead := readSettingsFile
+	origParse := parseSettings
+	stubLoaderHooks(
+		t,
+		func(name string) ([]byte, error) {
+			reads++
+			return origRead(name)
+		},
+		func(data []byte) (Settings, error) {
+			parses++
+			return origParse(data)
+		},
+	)
+
+	loader := NewLoader(dir)
+	first, err := loader.Load()
+	if err != nil {
+		t.Fatalf("first Load() error = %v", err)
+	}
+	if first != initial {
+		t.Fatalf("first Load() = %+v, want %+v", first, initial)
+	}
+	if reads != 1 || parses != 1 {
+		t.Fatalf("after first Load(): reads=%d parses=%d, want 1, 1", reads, parses)
+	}
+
+	for i := 0; i < 3; i++ {
+		cached, err := loader.Load()
+		if err != nil {
+			t.Fatalf("unchanged Load() #%d error = %v", i+1, err)
+		}
+		if cached != initial {
+			t.Fatalf("unchanged Load() #%d = %+v, want %+v", i+1, cached, initial)
+		}
+	}
+	if reads != 1 || parses != 1 {
+		t.Fatalf("unchanged reloads re-read or re-parsed settings.json: reads=%d parses=%d, want 1, 1", reads, parses)
+	}
+}
+
+func TestLoaderHandlesMissingCreationAndDeletion(t *testing.T) {
+	dir := tempDir(t)
+	reads := 0
+	parses := 0
+	origRead := readSettingsFile
+	origParse := parseSettings
+	stubLoaderHooks(
+		t,
+		func(name string) ([]byte, error) {
+			reads++
+			return origRead(name)
+		},
+		func(data []byte) (Settings, error) {
+			parses++
+			return origParse(data)
+		},
+	)
+
+	loader := NewLoader(dir)
+	got, err := loader.Load()
+	if err != nil {
+		t.Fatalf("missing initial Load() error = %v", err)
+	}
+	if got != Default() {
+		t.Fatalf("missing initial Load() = %+v, want Default()", got)
+	}
+	got, err = loader.Load()
+	if err != nil || got != Default() {
+		t.Fatalf("missing second Load() = %+v, %v; want Default()", got, err)
+	}
+	if reads != 0 || parses != 0 {
+		t.Fatalf("missing settings.json triggered reads=%d parses=%d, want 0, 0", reads, parses)
+	}
+
+	created := Default()
+	created.Enabled = false
+	created.Appearance = AppearanceLight
+	if err := created.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err = loader.Load()
+	if err != nil {
+		t.Fatalf("Load() after creation error = %v", err)
+	}
+	if got != created {
+		t.Fatalf("Load() after creation = %+v, want %+v", got, created)
+	}
+	if reads != 1 || parses != 1 {
+		t.Fatalf("after creation: reads=%d parses=%d, want 1, 1", reads, parses)
+	}
+
+	if err := os.Remove(filepath.Join(dir, "settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	got, err = loader.Load()
+	if err != nil {
+		t.Fatalf("Load() after deletion error = %v", err)
+	}
+	if got != Default() {
+		t.Fatalf("Load() after deletion = %+v, want Default()", got)
+	}
+	got, err = loader.Load()
+	if err != nil || got != Default() {
+		t.Fatalf("second Load() after deletion = %+v, %v; want Default()", got, err)
+	}
+	if reads != 1 || parses != 1 {
+		t.Fatalf("deletion triggered extra reads=%d parses=%d, want 1, 1", reads, parses)
+	}
+}
+
+func TestLoaderHandlesDisappearingFileBetweenStatAndRead(t *testing.T) {
+	dir := tempDir(t)
+	initial := Default()
+	initial.Enabled = false
+	if err := initial.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	stubLoaderHooks(
+		t,
+		func(string) ([]byte, error) {
+			return nil, os.ErrNotExist
+		},
+		nil,
+	)
+
+	loader := NewLoader(dir)
+	got, err := loader.Load()
+	if err != nil {
+		t.Fatalf("Load() when read returns ErrNotExist error = %v", err)
+	}
+	if got != Default() {
+		t.Fatalf("Load() when read returns ErrNotExist = %+v, want Default()", got)
+	}
+	if loader.stamp.exists {
+		t.Fatalf("expected stamp.exists = false after ErrNotExist")
+	}
+}
+
+func TestLoaderRetriesInvalidJSONAndRecovers(t *testing.T) {
+	dir := tempDir(t)
+	path := filepath.Join(dir, "settings.json")
+
+	initial := Default()
+	initial.Appearance = AppearanceDark
+	if err := initial.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	loader := NewLoader(dir)
+	got, err := loader.Load()
+	if err != nil || got != initial {
+		t.Fatalf("initial Load() = %+v, %v; want %+v", got, err, initial)
+	}
+
+	if err := os.WriteFile(path, []byte("{invalid json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loader.Load(); err == nil {
+		t.Fatal("Load() accepted invalid JSON, want error")
+	}
+	if _, err := loader.Load(); err == nil {
+		t.Fatal("second Load() on unchanged invalid JSON succeeded, want error retry")
+	}
+
+	fixed := Default()
+	fixed.Enabled = false
+	fixed.Appearance = AppearanceLight
+	if err := fixed.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err = loader.Load()
+	if err != nil {
+		t.Fatalf("Load() after fixing invalid JSON error = %v", err)
+	}
+	if got != fixed {
+		t.Fatalf("Load() after fixing invalid JSON = %+v, want %+v", got, fixed)
+	}
+}
+
+func TestLoaderReloadsAfterAtomicSaveReplacement(t *testing.T) {
+	dir := tempDir(t)
+	initial := Default()
+	if err := initial.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	reads := 0
+	parses := 0
+	origRead := readSettingsFile
+	origParse := parseSettings
+	stubLoaderHooks(
+		t,
+		func(name string) ([]byte, error) {
+			reads++
+			return origRead(name)
+		},
+		func(data []byte) (Settings, error) {
+			parses++
+			return origParse(data)
+		},
+	)
+
+	loader := NewLoader(dir)
+	got, err := loader.Load()
+	if err != nil || got != initial {
+		t.Fatalf("initial Load() = %+v, %v; want %+v", got, err, initial)
+	}
+
+	updated := initial
+	updated.Enabled = false
+	updated.Appearance = AppearanceDark
+	updated.CustomizeColor(false, 0x334455)
+	if err := updated.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err = loader.Load()
+	if err != nil {
+		t.Fatalf("Load() after atomic Save error = %v", err)
+	}
+	if got != updated {
+		t.Fatalf("Load() after atomic Save = %+v, want %+v", got, updated)
+	}
+	if reads != 2 || parses != 2 {
+		t.Fatalf("after atomic Save: reads=%d parses=%d, want 2, 2", reads, parses)
+	}
+
+	got, err = loader.Load()
+	if err != nil || got != updated {
+		t.Fatalf("steady-state Load() after atomic Save = %+v, %v; want %+v", got, err, updated)
+	}
+	if reads != 2 || parses != 2 {
+		t.Fatalf("steady-state after atomic Save re-parsed: reads=%d parses=%d, want 2, 2", reads, parses)
+	}
+}
+
+func BenchmarkLoadUnchanged(b *testing.B) {
+	dir := b.TempDir()
+	if err := Default().Save(dir); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Load(dir); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkLoaderLoadUnchanged(b *testing.B) {
+	dir := b.TempDir()
+	if err := Default().Save(dir); err != nil {
+		b.Fatal(err)
+	}
+	loader := NewLoader(dir)
+	if _, err := loader.Load(); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := loader.Load(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

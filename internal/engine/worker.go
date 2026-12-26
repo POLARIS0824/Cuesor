@@ -89,7 +89,8 @@ func RunWorker(args WorkerArgs) error {
 	}
 	defer func() { _ = windows.CloseHandle(lease) }()
 
-	options, err := settings.Load(args.Directory)
+	loader := settings.NewLoader(args.Directory)
+	options, err := loader.Load()
 	if err != nil {
 		return err
 	}
@@ -115,7 +116,7 @@ func RunWorker(args WorkerArgs) error {
 	}
 	for {
 		if time.Since(reload) >= 500*time.Millisecond {
-			if next, err := settings.Load(args.Directory); err == nil && next != options {
+			if next, err := loader.Load(); err == nil && next != options {
 				forceReset = !next.Enabled
 				forceColor = true
 				options = next
