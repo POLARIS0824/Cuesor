@@ -21,14 +21,18 @@ func ConsoleWindow() windows.HWND {
 	return windows.HWND(r1)
 }
 
-// TerminalHost returns the root owner of the attached console window.
-func TerminalHost() windows.HWND {
-	console := ConsoleWindow()
+// TerminalHostForConsole returns the root owner of console, or 0.
+func TerminalHostForConsole(console windows.HWND) windows.HWND {
 	if console == 0 {
 		return 0
 	}
 	r1, _, _ := procGetAncestor.Call(uintptr(console), gaRootOwner)
 	return windows.HWND(r1)
+}
+
+// TerminalHost returns the root owner of the attached console window.
+func TerminalHost() windows.HWND {
+	return TerminalHostForConsole(ConsoleWindow())
 }
 
 func ClassName(hwnd windows.HWND) string {
@@ -60,16 +64,32 @@ func ProcessName(hwnd windows.HWND) (string, bool) {
 	return path, path != ""
 }
 
-// IsTerminal reports whether hwnd is the Windows Terminal host window.
-func IsTerminal(hwnd windows.HWND) bool {
+// IsTerminalHost reports whether hwnd is the Windows Terminal host window.
+// When lookupName is non-nil, it resolves the window's process name from
+// lookupName(pid) before falling back to opening the host process handle.
+func IsTerminalHost(hwnd windows.HWND, lookupName func(pid uint32) (string, bool)) bool {
 	if hwnd == 0 {
 		return false
 	}
 	if ClassName(hwnd) != "CASCADIA_HOSTING_WINDOW_CLASS" {
 		return false
 	}
+	if lookupName != nil {
+		var pid uint32
+		windows.GetWindowThreadProcessId(hwnd, &pid)
+		if pid != 0 {
+			if name, ok := lookupName(pid); ok {
+				return strings.EqualFold(name, "WindowsTerminal.exe")
+			}
+		}
+	}
 	name, ok := ProcessName(hwnd)
 	return ok && strings.EqualFold(name, "WindowsTerminal.exe")
+}
+
+// IsTerminal reports whether hwnd is the Windows Terminal host window.
+func IsTerminal(hwnd windows.HWND) bool {
+	return IsTerminalHost(hwnd, nil)
 }
 
 // ProcessElevated reports whether pid runs with an elevated token.
