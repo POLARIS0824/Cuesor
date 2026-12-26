@@ -59,13 +59,17 @@ var (
 type alertInfo struct {
 	title       string
 	detail      string
+	severity    string
 	tone        s.Color
+	isAlert     bool
 	showElevate bool
 }
 
 // Render builds the native-UI view. It runs once per window; signals drive
 // every value that changes afterwards.
 func (m *ViewModel) Render() {
+	bindThemes()
+
 	locale := m.locale
 	names := i18n.SchemeNames(locale)
 
@@ -230,42 +234,74 @@ func (m *ViewModel) Render() {
 				ui.Box().Style(separatorStyle)
 
 				// Connection status and sessions
-				ui.Dynamic(func() {
-					info := m.alertInfo()
-					ui.Column().Style(s.Gap(10)).Children(func() {
-						ui.Row().Style(
-							s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(10),
-							s.Padding(12), s.Radius(8), s.Background(s.Palette.Surface),
-							s.BorderWidth(0, 0, 0, 3), s.BorderColor(info.tone),
-						).Children(func() {
-							ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(info.tone), s.MarginTop(6))
-							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-								ui.Text(info.title).Style(s.FontWeight(s.Semibold))
-								if info.detail != "" {
-									ui.Text(info.detail).Style(smallMutedStyle)
-								}
+				ui.Column().Style(s.Gap(10)).Children(func() {
+					ui.Row().Style(
+						s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(10),
+						s.Padding(12), s.Radius(8), s.Background(s.Palette.Surface),
+						s.BorderWidth(0, 0, 0, 3),
+						s.BorderColor(func() s.Color { return m.alertInfo().tone }),
+					).Children(func() {
+						ui.Box().Style(
+							s.Width(8), s.Height(8), s.Radius(4), s.MarginTop(6),
+							s.Background(func() s.Color { return m.alertInfo().tone }),
+						)
+						ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+							// Persistent polite live region mounted outside ui.Dynamic so
+							// MyGo preserves its node ID across frames for announcements.
+							ui.Column().Role(ui.RoleStatus).Style(s.Gap(2)).Children(func() {
+								ui.Show(func() bool { return !m.alertInfo().isAlert }, func() {
+									ui.Text(func() string { return m.alertInfo().title }).Style(s.FontWeight(s.Semibold))
+									ui.Show(func() bool { return m.alertInfo().detail != "" }, func() {
+										ui.Text(func() string { return m.alertInfo().detail }).Style(smallMutedStyle)
+									})
+								})
+							})
+							// Dedicated assertive alert container (sibling of RoleStatus, not nested).
+							ui.Show(func() bool { return m.alertInfo().isAlert }, func() {
+								ui.Column().Role(ui.RoleAlert).Style(s.Gap(2)).Children(func() {
+									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Wrap(true), s.Gap(6)).Children(func() {
+										ui.Text(func() string { return m.alertInfo().severity }).Style(
+											s.FontSize(11), s.FontWeight(s.Semibold),
+											s.Padding(1, 6), s.Radius(4), s.BorderWidth(1),
+											s.BorderColor(func() s.Color { return m.alertInfo().tone }),
+											s.TextColor(func() s.Color { return m.alertInfo().tone }),
+										)
+										ui.Text(func() string { return m.alertInfo().title }).Style(s.FontWeight(s.Semibold))
+									})
+									ui.Show(func() bool { return m.alertInfo().detail != "" }, func() {
+										ui.Text(func() string { return m.alertInfo().detail }).Style(smallMutedStyle)
+									})
+								})
 							})
 						})
+					})
+					ui.Dynamic(func() {
+						info := m.alertInfo()
 						sessions := m.sessions.Get()
-						for index, session := range sessions {
-							if index >= 3 {
-								break
+						if len(sessions) == 0 && !info.showElevate {
+							return
+						}
+						ui.Column().Style(s.Gap(10)).Children(func() {
+							for index, session := range sessions {
+								if index >= 3 {
+									break
+								}
+								ui.Text(fmt.Sprintf("%s  PID %d", shellDisplay(session.Shell, locale), session.PID)).Style(smallMutedStyle)
 							}
-							ui.Text(fmt.Sprintf("%s  PID %d", shellDisplay(session.Shell, locale), session.PID)).Style(smallMutedStyle)
-						}
-						if len(sessions) > 3 {
-							ui.Text(i18n.MoreSessionsConnected(locale, len(sessions)-3)).Style(smallMutedStyle)
-						}
-						if info.showElevate {
-							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
-								ui.PrimaryButton(func() string {
-									if m.elevating.Get() {
-										return i18n.BtnRequestingElevation(locale)
-									}
-									return i18n.BtnRestartElevated(locale)
-								}).Disabled(func() bool { return m.elevating.Get() }).OnClick(m.Elevate)
-							})
-						}
+							if len(sessions) > 3 {
+								ui.Text(i18n.MoreSessionsConnected(locale, len(sessions)-3)).Style(smallMutedStyle)
+							}
+							if info.showElevate {
+								ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
+									ui.PrimaryButton(func() string {
+										if m.elevating.Get() {
+											return i18n.BtnRequestingElevation(locale)
+										}
+										return i18n.BtnRestartElevated(locale)
+									}).Disabled(func() bool { return m.elevating.Get() }).OnClick(m.Elevate)
+								})
+							}
+						})
 					})
 				})
 
@@ -290,17 +326,26 @@ func (m *ViewModel) Render() {
 
 		// Footer notice
 		ui.Row().Style(footerStyle).Children(func() {
-			ui.Text(func() string { return m.notice.Get() }).Style(
-				s.Grow(1),
-				s.MinWidth(0),
-				s.FontSize(12),
-				s.TextColor(func() s.Color {
-					if m.noticeError.Get() {
-						return s.Palette.Danger
-					}
-					return s.Palette.TextMuted
-				}),
-			)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Column().Role(ui.RoleStatus).Children(func() {
+					ui.Show(func() bool { return !m.noticeError.Get() }, func() {
+						ui.Text(func() string { return m.notice.Get() }).Style(
+							s.MinWidth(0),
+							s.FontSize(12),
+							s.TextColor(s.Palette.TextMuted),
+						)
+					})
+				})
+				ui.Show(m.noticeError.Get, func() {
+					ui.Text(func() string {
+						return i18n.NoticeErrorPrefix(locale) + m.notice.Get()
+					}).Role(ui.RoleAlert).Style(
+						s.MinWidth(0),
+						s.FontSize(12),
+						s.TextColor(s.Palette.Danger),
+					)
+				})
+			})
 		})
 	})
 }
@@ -310,17 +355,46 @@ func (m *ViewModel) alertInfo() alertInfo {
 	enabled := m.enabled.Get()
 	switch {
 	case status.Stopped:
-		return alertInfo{i18n.AlertStoppedTitle(m.locale), i18n.AlertStoppedDetail(m.locale), s.Palette.Danger, false}
+		return alertInfo{
+			title:    i18n.AlertStoppedTitle(m.locale),
+			detail:   i18n.AlertStoppedDetail(m.locale),
+			severity: i18n.BannerSeverityError(m.locale),
+			tone:     s.Palette.Danger,
+			isAlert:  true,
+		}
 	case status.ElevatedBlocked:
-		return alertInfo{i18n.AlertAdminTitle(m.locale), i18n.AlertAdminDetail(m.locale), s.Palette.Warning, !m.elevated}
+		return alertInfo{
+			title:       i18n.AlertAdminTitle(m.locale),
+			detail:      i18n.AlertAdminDetail(m.locale),
+			severity:    i18n.BannerSeverityWarning(m.locale),
+			tone:        s.Palette.Warning,
+			isAlert:     true,
+			showElevate: !m.elevated,
+		}
 	case status.ErrorCount > 0:
-		return alertInfo{i18n.AlertPartialTitle(m.locale), i18n.AlertPartialDetail(m.locale), s.Palette.Warning, false}
+		return alertInfo{
+			title:    i18n.AlertPartialTitle(m.locale),
+			detail:   i18n.AlertPartialDetail(m.locale),
+			severity: i18n.BannerSeverityWarning(m.locale),
+			tone:     s.Palette.Warning,
+			isAlert:  true,
+		}
 	case !enabled:
-		return alertInfo{i18n.AlertPausedTitle(m.locale), "", s.Palette.TextMuted, false}
+		return alertInfo{
+			title: i18n.AlertPausedTitle(m.locale),
+			tone:  s.Palette.TextMuted,
+		}
 	case status.SessionCount == 0:
-		return alertInfo{i18n.AlertWaitingTitle(m.locale), i18n.AlertWaitingDetail(m.locale), s.Palette.Accent, false}
+		return alertInfo{
+			title:  i18n.AlertWaitingTitle(m.locale),
+			detail: i18n.AlertWaitingDetail(m.locale),
+			tone:   s.Palette.Accent,
+		}
 	default:
-		return alertInfo{i18n.AlertConnectedTitle(m.locale, status.SessionCount), "", s.Palette.Success, false}
+		return alertInfo{
+			title: i18n.AlertConnectedTitle(m.locale, status.SessionCount),
+			tone:  s.Palette.Success,
+		}
 	}
 }
 
