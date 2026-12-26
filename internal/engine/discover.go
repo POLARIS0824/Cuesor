@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/POLARIS0824/Cuesor/internal/settings"
 	"github.com/POLARIS0824/Cuesor/internal/winapi"
 )
 
@@ -210,17 +211,43 @@ func checkedProcess(pid uint32, created uint64) (windows.Handle, error) {
 	return handle, nil
 }
 
-// takeWorkerError consumes the single failure report a worker may write.
+func readAllHandle(handle windows.Handle) ([]byte, error) {
+	var out []byte
+	buf := make([]byte, 4096)
+	for {
+		var n uint32
+		err := windows.ReadFile(handle, buf, &n, nil)
+		if n > 0 {
+			out = append(out, buf[:n]...)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if n == 0 {
+			return out, nil
+		}
+	}
+}
+
+// takeWorkerError consumes the single failure report a worker may write
+// without following NTFS junctions or symlinks.
 func takeWorkerError(directory string, controllerPID uint32) string {
-	path := filepath.Join(directory, "last-worker-error.json")
-	taken := filepath.Join(directory, fmt.Sprintf("last-worker-error.%d.taken", os.Getpid()))
-	_ = os.Remove(taken)
-	if err := os.Rename(path, taken); err != nil {
+	if err := settings.ValidateDirectory(directory); err != nil {
 		return ""
 	}
-	bytes, err := os.ReadFile(taken)
-	_ = os.Remove(taken)
+	path := filepath.Join(directory, "last-worker-error.json")
+	handle, err := settings.OpenSafeRegularFile(
+		path,
+		windows.GENERIC_READ|windows.DELETE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+	)
 	if err != nil {
+		return ""
+	}
+	bytes, readErr := readAllHandle(handle)
+	_ = settings.MarkHandleForDelete(handle)
+	_ = windows.CloseHandle(handle)
+	if readErr != nil {
 		return ""
 	}
 	var value struct {
