@@ -4,6 +4,7 @@ package desktop
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -552,5 +553,257 @@ func TestEnglishLocaleRenders(t *testing.T) {
 	}
 	if !tt.HasText("Paused") || !tt.HasText("Settings saved") {
 		t.Errorf("English labels did not update; texts: %q", tt.Texts())
+	}
+}
+
+func newTestModelForLocale(t *testing.T, locale i18n.Locale, options settings.Settings, elevated bool) (*ViewModel, *testBackend) {
+	t.Helper()
+	backend := &testBackend{}
+	model := NewViewModel(
+		locale,
+		options,
+		elevated,
+		func(next settings.Settings) error {
+			if backend.failErr != nil {
+				return backend.failErr
+			}
+			backend.commits = append(backend.commits, next)
+			return nil
+		},
+		func() { backend.elevations++ },
+		func() { backend.quits++ },
+		func(appearance settings.Appearance) { backend.themes = append(backend.themes, appearance) },
+	)
+	return model, backend
+}
+
+func countAccessRole(tt *ui.Tester, role ui.AccessRole) int {
+	count := 0
+	for _, node := range tt.AccessAll() {
+		if node.Role == role {
+			count++
+		}
+	}
+	return count
+}
+
+func containsAll(items []string, parts ...string) bool {
+	for _, item := range items {
+		matched := true
+		for _, part := range parts {
+			if !strings.Contains(item, part) {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}
+
+func TestBannerAndFooterLiveRegionsPoliteTransitions(t *testing.T) {
+	for _, locale := range []i18n.Locale{i18n.EnUs, i18n.ZhCn} {
+		t.Run(string(locale), func(t *testing.T) {
+			model, _ := newTestModelForLocale(t, locale, settings.Default(), false)
+			tt := newTester(t, model)
+			tt.UseScreenReader()
+			tt.Frame()
+
+			if got := tt.Announcements(); len(got) != 0 {
+				t.Errorf("initial announcements = %q, want empty", got)
+			}
+			if got := tt.Alerts(); len(got) != 0 {
+				t.Errorf("initial alerts = %q, want empty", got)
+			}
+			if got := countAccessRole(tt, ui.RoleStatus); got != 2 {
+				t.Errorf("initial RoleStatus count = %d, want 2", got)
+			}
+			if got := countAccessRole(tt, ui.RoleAlert); got != 0 {
+				t.Errorf("initial RoleAlert count = %d, want 0", got)
+			}
+
+			// Waiting -> Connected.
+			model.UpdateRuntime(engine.RuntimeStatus{
+				Sessions: []engine.ConsoleSession{
+					{ShellPID: 101, Shell: "nu.exe"},
+					{ShellPID: 202, Shell: "pwsh.exe"},
+				},
+			})
+			tt.Frame()
+			announcements := tt.Announcements()
+			if !containsAll(announcements, i18n.AlertConnectedTitle(locale, 2)) {
+				t.Errorf("connected announcements = %q, want %q", announcements, i18n.AlertConnectedTitle(locale, 2))
+			}
+			if alerts := tt.Alerts(); len(alerts) != 0 {
+				t.Errorf("connected alerts = %q, want empty", alerts)
+			}
+
+			// Connected -> Paused (also saves settings in footer RoleStatus).
+			if err := tt.Click(i18n.AccessibilityIndicatorSwitch(locale)); err != nil {
+				t.Fatal(err)
+			}
+			announcements = tt.Announcements()
+			if !containsAll(announcements, i18n.AlertPausedTitle(locale)) {
+				t.Errorf("paused announcements = %q, want %q", announcements, i18n.AlertPausedTitle(locale))
+			}
+			if !containsAll(announcements, i18n.NoticeSaved(locale)) {
+				t.Errorf("saved footer announcements = %q, want %q", announcements, i18n.NoticeSaved(locale))
+			}
+			if alerts := tt.Alerts(); len(alerts) != 0 {
+				t.Errorf("paused alerts = %q, want empty", alerts)
+			}
+
+			// Paused -> Waiting (clear sessions and re-enable indicator).
+			model.UpdateRuntime(engine.RuntimeStatus{})
+			tt.Frame()
+			_ = tt.Announcements()
+			if err := tt.Click(i18n.AccessibilityIndicatorSwitch(locale)); err != nil {
+				t.Fatal(err)
+			}
+			announcements = tt.Announcements()
+			if !containsAll(announcements, i18n.AlertWaitingTitle(locale), i18n.AlertWaitingDetail(locale)) {
+				t.Errorf("waiting announcements = %q, want %q and %q",
+					announcements, i18n.AlertWaitingTitle(locale), i18n.AlertWaitingDetail(locale))
+			}
+
+			if untracked := tt.Untracked(); len(untracked) > 0 {
+				t.Errorf("untracked reads: %v", untracked)
+			}
+		})
+	}
+}
+
+func TestBannerLiveRegionAlertsAndNonColorSeverity(t *testing.T) {
+	for _, locale := range []i18n.Locale{i18n.EnUs, i18n.ZhCn} {
+		t.Run(string(locale), func(t *testing.T) {
+			model, _ := newTestModelForLocale(t, locale, settings.Default(), false)
+			tt := newTester(t, model)
+			tt.UseScreenReader()
+			tt.Frame()
+
+			// ElevatedBlocked -> warning RoleAlert with full title, detail, and severity label.
+			model.UpdateRuntime(engine.RuntimeStatus{ElevatedTerminalPIDs: []uint32{77}})
+			tt.Frame()
+			if got := countAccessRole(tt, ui.RoleAlert); got != 1 {
+				t.Errorf("ElevatedBlocked RoleAlert count = %d, want 1", got)
+			}
+			if got := countAccessRole(tt, ui.RoleStatus); got != 2 {
+				t.Errorf("ElevatedBlocked RoleStatus count = %d, want 2", got)
+			}
+			alerts := tt.Alerts()
+			if !containsAll(alerts, i18n.BannerSeverityWarning(locale), i18n.AlertAdminTitle(locale), i18n.AlertAdminDetail(locale)) {
+				t.Errorf("ElevatedBlocked alerts = %q, want warning severity, title, and detail", alerts)
+			}
+			if announcements := tt.Announcements(); len(announcements) != 0 {
+				t.Errorf("ElevatedBlocked announcements = %q, want empty", announcements)
+			}
+			if !tt.HasText(i18n.BannerSeverityWarning(locale)) {
+				t.Errorf("missing warning severity label %q; texts: %q", i18n.BannerSeverityWarning(locale), tt.Texts())
+			}
+
+			// ErrorCount > 0 -> warning RoleAlert with partial connection title and detail.
+			model.UpdateRuntime(engine.RuntimeStatus{Errors: []string{"access denied"}})
+			tt.Frame()
+			if got := countAccessRole(tt, ui.RoleAlert); got != 1 {
+				t.Errorf("ErrorCount RoleAlert count = %d, want 1", got)
+			}
+			alerts = tt.Alerts()
+			if !containsAll(alerts, i18n.BannerSeverityWarning(locale), i18n.AlertPartialTitle(locale), i18n.AlertPartialDetail(locale)) {
+				t.Errorf("ErrorCount alerts = %q, want warning severity, title, and detail", alerts)
+			}
+
+			// Recover to connected -> RoleAlert unmounts and persistent RoleStatus announces recovery.
+			model.UpdateRuntime(engine.RuntimeStatus{
+				Sessions: []engine.ConsoleSession{{ShellPID: 303, Shell: "pwsh.exe"}},
+			})
+			tt.Frame()
+			if got := countAccessRole(tt, ui.RoleAlert); got != 0 {
+				t.Errorf("recovered RoleAlert count = %d, want 0", got)
+			}
+			announcements := tt.Announcements()
+			if !containsAll(announcements, i18n.AlertConnectedTitle(locale, 1)) {
+				t.Errorf("recovered announcements = %q, want %q", announcements, i18n.AlertConnectedTitle(locale, 1))
+			}
+
+			// MarkControllerStopped -> banner error RoleAlert + footer error RoleAlert.
+			model.MarkControllerStopped()
+			tt.Frame()
+			if got := countAccessRole(tt, ui.RoleAlert); got != 2 {
+				t.Errorf("stopped RoleAlert count = %d, want 2", got)
+			}
+			alerts = tt.Alerts()
+			if !containsAll(alerts, i18n.BannerSeverityError(locale), i18n.AlertStoppedTitle(locale), i18n.AlertStoppedDetail(locale)) {
+				t.Errorf("stopped banner alerts = %q, want error severity, title, and detail", alerts)
+			}
+			if !containsAll(alerts, i18n.NoticeErrorPrefix(locale), i18n.NoticeControllerStopped(locale)) {
+				t.Errorf("stopped footer alerts = %q, want error prefix and stopped notice", alerts)
+			}
+			if !tt.HasText(i18n.BannerSeverityError(locale)) || !tt.HasText(i18n.NoticeErrorPrefix(locale)) {
+				t.Errorf("missing error severity labels; texts: %q", tt.Texts())
+			}
+
+			if untracked := tt.Untracked(); len(untracked) > 0 {
+				t.Errorf("untracked reads: %v", untracked)
+			}
+		})
+	}
+}
+
+func TestFooterSaveFailureAlertPreservesFocusAndPrefix(t *testing.T) {
+	for _, locale := range []i18n.Locale{i18n.EnUs, i18n.ZhCn} {
+		t.Run(string(locale), func(t *testing.T) {
+			model, backend := newTestModelForLocale(t, locale, settings.Default(), false)
+			backend.failErr = errors.New("disk full")
+			tt := newTester(t, model)
+			tt.UseScreenReader()
+			tt.Frame()
+
+			switchLabel := i18n.AccessibilityIndicatorSwitch(locale)
+			if err := tt.Focus(switchLabel); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.Focused(switchLabel) {
+				t.Fatalf("switch %q not focused before toggle", switchLabel)
+			}
+
+			tt.Key(0, ui.KeySpace)
+			if !tt.Focused(switchLabel) {
+				t.Errorf("focus moved away from %q after save failure alert", switchLabel)
+			}
+			if got := countAccessRole(tt, ui.RoleAlert); got != 1 {
+				t.Errorf("save failure RoleAlert count = %d, want 1", got)
+			}
+			if got := countAccessRole(tt, ui.RoleStatus); got != 2 {
+				t.Errorf("save failure RoleStatus count = %d, want 2", got)
+			}
+			wantAlert := i18n.NoticeErrorPrefix(locale) + i18n.NoticeSaveFailed(locale, backend.failErr)
+			alerts := tt.Alerts()
+			if !containsAll(alerts, wantAlert) {
+				t.Errorf("save failure alerts = %q, want %q", alerts, wantAlert)
+			}
+			if !tt.HasText(wantAlert) {
+				t.Errorf("missing prefixed error text %q; texts: %q", wantAlert, tt.Texts())
+			}
+
+			// Retry save successfully: footer RoleAlert clears and RoleStatus announces save.
+			backend.failErr = nil
+			tt.Key(0, ui.KeySpace)
+			if !tt.Focused(switchLabel) {
+				t.Errorf("focus moved away from %q after retry save", switchLabel)
+			}
+			if got := countAccessRole(tt, ui.RoleAlert); got != 0 {
+				t.Errorf("after retry RoleAlert count = %d, want 0", got)
+			}
+			announcements := tt.Announcements()
+			if !containsAll(announcements, i18n.NoticeSaved(locale)) {
+				t.Errorf("retry announcements = %q, want %q", announcements, i18n.NoticeSaved(locale))
+			}
+
+			if untracked := tt.Untracked(); len(untracked) > 0 {
+				t.Errorf("untracked reads: %v", untracked)
+			}
+		})
 	}
 }
