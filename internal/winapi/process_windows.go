@@ -582,9 +582,41 @@ func CreateExclusiveMutex(sa *windows.SecurityAttributes, initialOwner bool, nam
 	return handle, nil
 }
 
+type identityCache struct {
+	mu       sync.Mutex
+	cached   bool
+	value    string
+	resolver func() (string, error)
+}
+
+func (c *identityCache) get() (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cached {
+		return c.value, nil
+	}
+	resolver := c.resolver
+	if resolver == nil {
+		resolver = queryIdentity
+	}
+	value, err := resolver()
+	if err != nil {
+		return "", err
+	}
+	c.value = value
+	c.cached = true
+	return value, nil
+}
+
+var processIdentity = &identityCache{resolver: queryIdentity}
+
 // Identity scopes mutex and event names to the current user and integrity
 // level, as the Rust engine did.
 func Identity() (string, error) {
+	return processIdentity.get()
+}
+
+func queryIdentity() (string, error) {
 	sec, err := currentProcessSecurity()
 	if err != nil {
 		return "", err

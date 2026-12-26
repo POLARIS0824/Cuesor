@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"unsafe"
 
@@ -51,6 +53,126 @@ func TestIdentityIsNonEmpty(t *testing.T) {
 	if identity == "" || !strings.HasSuffix(identity, "-") {
 		t.Errorf("identity = %q", identity)
 	}
+}
+
+func TestIdentityCachesSuccessfulLookup(t *testing.T) {
+	orig := processIdentity
+	t.Cleanup(func() {
+		processIdentity = orig
+	})
+
+	var calls atomic.Int32
+	processIdentity = &identityCache{
+		resolver: func() (string, error) {
+			calls.Add(1)
+			return "S-1-5-21-100-S-1-16-8192-", nil
+		},
+	}
+
+	const goroutines = 8
+	var wg sync.WaitGroup
+	results := make([]string, goroutines)
+	errs := make([]error, goroutines)
+	for i := range goroutines {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			results[idx], errs[idx] = Identity()
+		}(i)
+	}
+	wg.Wait()
+
+	for i := range goroutines {
+		if errs[i] != nil {
+			t.Fatalf("goroutine %d: Identity() error = %v", i, errs[i])
+		}
+		if results[i] != "S-1-5-21-100-S-1-16-8192-" {
+			t.Fatalf("goroutine %d: Identity() = %q, want %q", i, results[i], "S-1-5-21-100-S-1-16-8192-")
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("resolver calls = %d, want 1", got)
+	}
+}
+
+func TestIdentityRetriesAfterTransientError(t *testing.T) {
+	orig := processIdentity
+	t.Cleanup(func() {
+		processIdentity = orig
+	})
+
+	transientErr := errors.New("temporary token failure")
+	var calls int
+	processIdentity = &identityCache{
+		resolver: func() (string, error) {
+			calls++
+			if calls <= 2 {
+				return "", transientErr
+			}
+			return "S-1-5-21-200-S-1-16-12288-", nil
+		},
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		got, err := Identity()
+		if !errors.Is(err, transientErr) {
+			t.Fatalf("attempt %d: err = %v, want %v", attempt, err, transientErr)
+		}
+		if got != "" {
+			t.Fatalf("attempt %d: identity = %q, want empty", attempt, got)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("resolver calls after failures = %d, want 2", calls)
+	}
+
+	got, err := Identity()
+	if err != nil {
+		t.Fatalf("third attempt: unexpected error = %v", err)
+	}
+	if got != "S-1-5-21-200-S-1-16-12288-" {
+		t.Fatalf("third attempt: identity = %q, want %q", got, "S-1-5-21-200-S-1-16-12288-")
+	}
+	if calls != 3 {
+		t.Fatalf("resolver calls after success = %d, want 3", calls)
+	}
+
+	// Subsequent calls must return the cached identity without invoking resolver.
+	got2, err := Identity()
+	if err != nil {
+		t.Fatalf("cached attempt: unexpected error = %v", err)
+	}
+	if got2 != got {
+		t.Fatalf("cached attempt: identity = %q, want %q", got2, got)
+	}
+	if calls != 3 {
+		t.Fatalf("resolver calls after cached read = %d, want 3", calls)
+	}
+}
+
+func BenchmarkIdentity(b *testing.B) {
+	b.Run("uncached_query", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for range b.N {
+			if _, err := queryIdentity(); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("cached", func(b *testing.B) {
+		if _, err := Identity(); err != nil {
+			b.Fatal(err)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for range b.N {
+			if _, err := Identity(); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }
 
 func TestCurrentProcessIsNotElevatedOrIs(t *testing.T) {

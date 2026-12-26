@@ -1050,3 +1050,81 @@ func TestOpenVerifiedEventAndIsReadyRejectUntrustedOrMismatchedEvents(t *testing
 		t.Fatal("isReady reported false for trusted ready event")
 	}
 }
+
+func TestCollectReadyWorkersLatchesReadiness(t *testing.T) {
+	sessionA := ConsoleSession{ShellPID: 100, Created: 1000, Shell: "pwsh.exe", Console: 10, Terminal: 1}
+	sessionB := ConsoleSession{ShellPID: 200, Created: 2000, Shell: "nu.exe", Console: 20, Terminal: 1}
+
+	workerA := &workerProcess{session: sessionA, process: windows.Handle(101)}
+	workerB := &workerProcess{session: sessionB, process: windows.Handle(202)}
+	workers := []*workerProcess{workerA, workerB}
+
+	readyState := map[uintptr]bool{
+		sessionA.Console: false,
+		sessionB.Console: false,
+	}
+	probeCounts := map[uintptr]int{}
+	checkReady := func(session ConsoleSession) bool {
+		probeCounts[session.Console]++
+		return readyState[session.Console]
+	}
+	processID := func(handle windows.Handle) (uint32, error) {
+		switch handle {
+		case windows.Handle(101):
+			return 1001, nil
+		case windows.Handle(202):
+			return 2002, nil
+		default:
+			return 0, errors.New("unknown handle")
+		}
+	}
+
+	// Tick 1: neither worker is ready yet; both are probed.
+	sessions, pids := collectReadyWorkers(workers, checkReady, processID)
+	if len(sessions) != 0 || len(pids) != 0 {
+		t.Fatalf("tick 1: sessions=%+v pids=%v, want empty", sessions, pids)
+	}
+	if probeCounts[sessionA.Console] != 1 || probeCounts[sessionB.Console] != 1 {
+		t.Fatalf("tick 1: probeCounts=%v, want A=1 B=1", probeCounts)
+	}
+	if workerA.ready || workerB.ready {
+		t.Fatalf("tick 1: ready flags = (%v, %v), want (false, false)", workerA.ready, workerB.ready)
+	}
+
+	// Tick 2: workerA becomes ready; workerB is still starting.
+	readyState[sessionA.Console] = true
+	sessions, pids = collectReadyWorkers(workers, checkReady, processID)
+	if !slices.Equal(sessions, []ConsoleSession{sessionA}) || !slices.Equal(pids, []uint32{1001}) {
+		t.Fatalf("tick 2: sessions=%+v pids=%v, want [%+v] [1001]", sessions, pids, sessionA)
+	}
+	if probeCounts[sessionA.Console] != 2 || probeCounts[sessionB.Console] != 2 {
+		t.Fatalf("tick 2: probeCounts=%v, want A=2 B=2", probeCounts)
+	}
+	if !workerA.ready || workerB.ready {
+		t.Fatalf("tick 2: ready flags = (%v, %v), want (true, false)", workerA.ready, workerB.ready)
+	}
+
+	// Tick 3: workerA must skip probing (latched); workerB becomes ready.
+	readyState[sessionB.Console] = true
+	sessions, pids = collectReadyWorkers(workers, checkReady, processID)
+	if !slices.Equal(sessions, []ConsoleSession{sessionA, sessionB}) || !slices.Equal(pids, []uint32{1001, 2002}) {
+		t.Fatalf("tick 3: sessions=%+v pids=%v, want [A B] [1001 2002]", sessions, pids)
+	}
+	if probeCounts[sessionA.Console] != 2 || probeCounts[sessionB.Console] != 3 {
+		t.Fatalf("tick 3: probeCounts=%v, want A=2 B=3", probeCounts)
+	}
+	if !workerA.ready || !workerB.ready {
+		t.Fatalf("tick 3: ready flags = (%v, %v), want (true, true)", workerA.ready, workerB.ready)
+	}
+
+	// Ticks 4-6: steady state; neither latched worker is probed again.
+	for tick := 4; tick <= 6; tick++ {
+		sessions, pids = collectReadyWorkers(workers, checkReady, processID)
+		if !slices.Equal(sessions, []ConsoleSession{sessionA, sessionB}) || !slices.Equal(pids, []uint32{1001, 2002}) {
+			t.Fatalf("tick %d: sessions=%+v pids=%v, want [A B] [1001 2002]", tick, sessions, pids)
+		}
+	}
+	if probeCounts[sessionA.Console] != 2 || probeCounts[sessionB.Console] != 3 {
+		t.Fatalf("steady state: probeCounts=%v, want A=2 B=3", probeCounts)
+	}
+}
