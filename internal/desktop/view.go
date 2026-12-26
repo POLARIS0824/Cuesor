@@ -17,7 +17,7 @@ var (
 	rootStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.TextColor(s.Palette.Text))
 
 	headerStyle = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Wrap(true), s.Gap(12),
 		s.Padding(12, 20), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 	)
 	bodyStyle   = s.Of(s.Width(s.Fill), s.Padding(20), s.Gap(16))
@@ -33,11 +33,14 @@ var (
 		s.Width(s.Fill), s.Padding(12), s.Gap(8), s.Radius(8),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 	)
-	colorRowStyle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10))
-	schemeRowStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Gap(8))
+	colorRowStyle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Wrap(true), s.Gap(10))
+	schemeRowStyle = s.Of(
+		s.Width(s.Fill), s.Align(s.Stretch), s.Gap(8),
+		s.Columns(s.RepeatAutoFit(s.Fr(1).Min(110))),
+	)
 	schemeBtnStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
-		s.Grow(1), s.Shrink(1), s.MinWidth(0),
+		s.Width(s.Fill), s.MinWidth(0),
 		s.Padding(6, 14), s.Radius(6),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
@@ -183,7 +186,7 @@ func (m *ViewModel) Render() {
 					})
 
 					// Color editors
-					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(16)).Children(func() {
+					ui.Box().Style(s.Width(s.Fill), s.Gap(16), s.Columns(s.RepeatAutoFit(s.Fr(1).Min(260)))).Children(func() {
 						m.colorEditor(true)
 						m.colorEditor(false)
 					})
@@ -267,7 +270,7 @@ func (m *ViewModel) Render() {
 							// Dedicated assertive alert container (sibling of RoleStatus, not nested).
 							ui.Show(func() bool { return m.alertInfo().isAlert }, func() {
 								ui.Column().Role(ui.RoleAlert).Style(s.Gap(2)).Children(func() {
-									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6)).Children(func() {
+									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Wrap(true), s.Gap(6)).Children(func() {
 										ui.Text(func() string { return m.alertInfo().severity }).Style(
 											s.FontSize(11), s.FontWeight(s.Semibold),
 											s.Padding(1, 6), s.Radius(4), s.BorderWidth(1),
@@ -337,10 +340,11 @@ func (m *ViewModel) Render() {
 
 		// Footer notice
 		ui.Row().Style(footerStyle).Role(ui.RoleContentInfo).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() {
-				ui.Row().Role(ui.RoleStatus).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Column().Role(ui.RoleStatus).Children(func() {
 					ui.Show(func() bool { return !m.noticeError.Get() }, func() {
 						ui.Text(func() string { return m.notice.Get() }).Style(
+							s.MinWidth(0),
 							s.FontSize(12),
 							s.TextColor(s.Palette.TextMuted),
 						)
@@ -350,6 +354,7 @@ func (m *ViewModel) Render() {
 					ui.Text(func() string {
 						return i18n.NoticeErrorPrefix(locale) + m.notice.Get()
 					}).Role(ui.RoleAlert).Style(
+						s.MinWidth(0),
 						s.FontSize(12),
 						s.TextColor(s.Palette.Danger),
 					)
@@ -420,7 +425,7 @@ func (m *ViewModel) colorEditor(chinese bool) {
 		sample = i18n.ColorEditorEnglishSample(locale)
 		colorSignal = m.englishColor
 	}
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
 		sectionHeading(3, label, labelStyle)
 		ui.Column().Style(previewBoxStyle).Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {

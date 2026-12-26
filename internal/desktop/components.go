@@ -53,10 +53,10 @@ type switchRowConfig struct {
 func settingSwitchRow(cfg switchRowConfig) ui.Element {
 	return ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
 		makeTitle := func(grow bool) ui.Element {
-			styles := make([]s.Attr, 0, len(cfg.titleStyles)+1)
+			styles := make([]s.Attr, 0, len(cfg.titleStyles)+2)
 			styles = append(styles, cfg.titleStyles...)
 			if grow {
-				styles = append(styles, s.Grow(1))
+				styles = append(styles, s.Grow(1), s.MinWidth(0))
 			}
 			var el ui.Element
 			if cfg.headingLevel > 0 {
@@ -111,10 +111,10 @@ func describedControlGroup(
 ) ui.Element {
 	return ui.Column().Style(s.Gap(10)).Children(func() {
 		var hintEl ui.Element
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Wrap(true), s.Gap(10)).Children(func() {
 			sectionHeading(headingLevel, title, labelStyle)
 			if hint != "" {
-				hintEl = ui.Text(hint).Style(smallMutedStyle)
+				hintEl = ui.Text(hint).Style(smallMutedStyle, s.MinWidth(0))
 			}
 			if headerTrailing != nil {
 				ui.Spacer()

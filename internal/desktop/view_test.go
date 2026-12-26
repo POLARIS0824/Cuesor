@@ -556,6 +556,81 @@ func TestEnglishLocaleRenders(t *testing.T) {
 	}
 }
 
+func TestNarrowViewportReflowKeepsReadableControlsWithoutHorizontalOverflow(t *testing.T) {
+	cases := []struct {
+		name   string
+		locale i18n.Locale
+		width  float32
+		height float32
+	}{
+		{name: "en-us_320x520", locale: i18n.EnUs, width: 320, height: 520},
+		{name: "zh-cn_320x520", locale: i18n.ZhCn, width: 320, height: 520},
+		{name: "en-us_480x520", locale: i18n.EnUs, width: 480, height: 520},
+		{name: "zh-cn_480x520", locale: i18n.ZhCn, width: 480, height: 520},
+	}
+
+	const epsilon = 0.5
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			model := NewViewModel(tc.locale, settings.Default(), false, nil, nil, nil, nil)
+			tt := ui.NewTester(model.Render, tc.width, tc.height)
+			defer tt.Close()
+
+			names := i18n.SchemeNames(tc.locale)
+			rows := make(map[int]struct{})
+			for i, name := range names {
+				label := i18n.AccessibilityScheme(tc.locale, i+1, name)
+				rect, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("scheme button %d (%q) not found", i, label)
+				}
+				if rect.W < 110 {
+					t.Errorf("scheme button %d (%q) width = %.1f, want >= 110", i, label, rect.W)
+				}
+				if rect.X < -epsilon || rect.X+rect.W > tc.width+epsilon {
+					t.Errorf("scheme button %d (%q) overflows viewport %.0fpx: x=%.1f w=%.1f right=%.1f",
+						i, label, tc.width, rect.X, rect.W, rect.X+rect.W)
+				}
+				rows[int(rect.Y)] = struct{}{}
+			}
+			if len(rows) < 2 {
+				t.Errorf("expected scheme buttons to wrap onto multiple rows at width %.0f, got %d row(s)", tc.width, len(rows))
+			}
+
+			for _, a := range tt.AccessAll() {
+				interactive := a.Focusable ||
+					a.Role == ui.RoleButton ||
+					a.Role == ui.RoleSwitch ||
+					a.Role == ui.RoleRadio ||
+					a.Role == ui.RoleRadioGroup ||
+					a.Role == ui.RoleCheckBox
+				if !interactive {
+					continue
+				}
+				if !a.Offscreen && a.Bounds.W > 0 {
+					if a.Bounds.X < -epsilon || a.Bounds.X+a.Bounds.W > tc.width+epsilon {
+						t.Errorf("interactive control %q (role=%v) visible bounds overflow %.0fpx: x=%.1f w=%.1f right=%.1f",
+							a.Name, a.Role, tc.width, a.Bounds.X, a.Bounds.W, a.Bounds.X+a.Bounds.W)
+					}
+				}
+				if a.Name != "" {
+					if rect, ok := tt.Find(a.Name); ok && rect.W > 0 {
+						if rect.X < -epsilon || rect.X+rect.W > tc.width+epsilon {
+							t.Errorf("interactive control %q (role=%v) layout bounds overflow %.0fpx: x=%.1f w=%.1f right=%.1f",
+								a.Name, a.Role, tc.width, rect.X, rect.W, rect.X+rect.W)
+						}
+					}
+				}
+			}
+
+			if untracked := tt.Untracked(); len(untracked) > 0 {
+				t.Errorf("untracked signal reads: %v", untracked)
+			}
+		})
+	}
+}
+
 func TestContrastingBoundaryDefaultSchemes(t *testing.T) {
 	for i, scheme := range settings.DefaultSchemes() {
 		for _, tc := range []struct {
