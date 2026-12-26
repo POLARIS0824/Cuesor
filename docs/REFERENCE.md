@@ -41,7 +41,7 @@ Start-Process -FilePath $exe -ArgumentList @('diagnose', (Join-Path $PWD 'diagno
 
 | 变量 | 说明 |
 | --- | --- |
-| `CUESOR_DATA_DIR` | 覆盖默认配置目录 `%LOCALAPPDATA%\Cuesor\` |
+| `CUESOR_DATA_DIR` | 覆盖默认配置目录 `%LOCALAPPDATA%\Cuesor\`（必须为绝对路径；以管理员身份运行时会被忽略，改用 Windows Known Folder API 解析默认目录） |
 | `CUESOR_LANG` | 设 `en` 使用英文界面，否则默认中文 |
 | `CUESOR_REGISTRY_TEST` | 非空时启用 `TestRegistryEntriesRoundTripAndRestore`（实际写入并恢复 HKCU 注册表项） |
 
