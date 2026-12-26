@@ -179,12 +179,6 @@ func (m *ViewModel) ToggleEnabled() {
 	m.Persist(next)
 }
 
-func (m *ViewModel) selectScheme(index int) {
-	next := m.options
-	next.SelectScheme(index)
-	m.Persist(next)
-}
-
 func (m *ViewModel) resetActiveScheme() {
 	next := m.options
 	next.ResetActiveScheme()

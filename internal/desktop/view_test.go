@@ -177,6 +177,207 @@ func TestSchemeSelectionAndResetPersistColors(t *testing.T) {
 	}
 }
 
+func TestSchemeSelectorKeyboardNavigation(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+
+	names := i18n.SchemeNames(i18n.ZhCn)
+	label := func(i int) string {
+		return i18n.AccessibilityScheme(i18n.ZhCn, i+1, names[i])
+	}
+
+	if err := tt.Focus(label(0)); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused(label(0)) || !tt.Checked(label(0)) {
+		t.Fatalf("initial scheme 0 focused=%v checked=%v, want true/true", tt.Focused(label(0)), tt.Checked(label(0)))
+	}
+
+	// Arrow Right selects next scheme (1).
+	tt.Key(0, ui.KeyRight)
+	if model.Options().ActiveScheme != 1 {
+		t.Fatalf("after KeyRight activeScheme = %d, want 1", model.Options().ActiveScheme)
+	}
+	if !tt.Focused(label(1)) || !tt.Checked(label(1)) || tt.Checked(label(0)) {
+		t.Errorf("after KeyRight focus/checked mismatch: focused1=%v checked1=%v checked0=%v",
+			tt.Focused(label(1)), tt.Checked(label(1)), tt.Checked(label(0)))
+	}
+
+	// Arrow Down also advances to scheme 2.
+	tt.Key(0, ui.KeyDown)
+	if model.Options().ActiveScheme != 2 {
+		t.Fatalf("after KeyDown activeScheme = %d, want 2", model.Options().ActiveScheme)
+	}
+	if !tt.Focused(label(2)) || !tt.Checked(label(2)) {
+		t.Errorf("after KeyDown focus/checked mismatch: focused2=%v checked2=%v",
+			tt.Focused(label(2)), tt.Checked(label(2)))
+	}
+
+	// End jumps to the last scheme (5).
+	tt.Key(0, ui.KeyEnd)
+	if model.Options().ActiveScheme != 5 {
+		t.Fatalf("after KeyEnd activeScheme = %d, want 5", model.Options().ActiveScheme)
+	}
+	if !tt.Focused(label(5)) || !tt.Checked(label(5)) {
+		t.Errorf("after KeyEnd focus/checked mismatch: focused5=%v checked5=%v",
+			tt.Focused(label(5)), tt.Checked(label(5)))
+	}
+
+	// Arrow Left moves back to scheme 4.
+	tt.Key(0, ui.KeyLeft)
+	if model.Options().ActiveScheme != 4 {
+		t.Fatalf("after KeyLeft activeScheme = %d, want 4", model.Options().ActiveScheme)
+	}
+	if !tt.Focused(label(4)) || !tt.Checked(label(4)) {
+		t.Errorf("after KeyLeft focus/checked mismatch: focused4=%v checked4=%v",
+			tt.Focused(label(4)), tt.Checked(label(4)))
+	}
+
+	// Home jumps back to the first scheme (0).
+	tt.Key(0, ui.KeyHome)
+	if model.Options().ActiveScheme != 0 {
+		t.Fatalf("after KeyHome activeScheme = %d, want 0", model.Options().ActiveScheme)
+	}
+	if !tt.Focused(label(0)) || !tt.Checked(label(0)) {
+		t.Errorf("after KeyHome focus/checked mismatch: focused0=%v checked0=%v",
+			tt.Focused(label(0)), tt.Checked(label(0)))
+	}
+
+	if len(backend.commits) != 5 {
+		t.Errorf("commits = %d, want 5", len(backend.commits))
+	}
+}
+
+func TestSchemeSelectorSingleTabStop(t *testing.T) {
+	opts := settings.Default()
+	opts.SelectScheme(2)
+	model, _ := newTestModel(t, opts, false)
+	tt := newTester(t, model)
+
+	names := i18n.SchemeNames(i18n.ZhCn)
+	schemeLabels := make(map[string]int, len(names))
+	for i, name := range names {
+		schemeLabels[i18n.AccessibilityScheme(i18n.ZhCn, i+1, name)] = i
+	}
+
+	focusedName := func() string {
+		for _, a := range tt.AccessAll() {
+			if a.Focused {
+				return a.Name
+			}
+		}
+		return ""
+	}
+
+	// Tab through the view until we reach the scheme radio group.
+	entered := -1
+	for range 20 {
+		tt.Key(0, ui.KeyTab)
+		if idx, ok := schemeLabels[focusedName()]; ok {
+			entered = idx
+			break
+		}
+	}
+	if entered != 2 {
+		t.Fatalf("Tab entered scheme group at index %d, want active scheme 2", entered)
+	}
+
+	// The next Tab must leave the scheme radio group instead of stepping through the other 5 buttons.
+	tt.Key(0, ui.KeyTab)
+	if idx, ok := schemeLabels[focusedName()]; ok {
+		t.Fatalf("next Tab stayed inside scheme group at index %d (%q)", idx, focusedName())
+	}
+}
+
+func TestSchemeSelectorDisabledWhileElevating(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+
+	names := i18n.SchemeNames(i18n.ZhCn)
+	label := func(i int) string {
+		return i18n.AccessibilityScheme(i18n.ZhCn, i+1, names[i])
+	}
+
+	if err := tt.Focus(label(0)); err != nil {
+		t.Fatal(err)
+	}
+
+	model.Elevate()
+	tt.Frame()
+
+	for i := range names {
+		info, ok := tt.AccessNamed(label(i))
+		if !ok {
+			t.Fatalf("missing scheme access node %q", label(i))
+		}
+		if !info.Disabled {
+			t.Errorf("scheme %d (%q) not marked disabled while elevating", i, label(i))
+		}
+	}
+
+	// Both Arrow keys and mouse clicks must be blocked while elevating.
+	tt.Key(0, ui.KeyRight)
+	_ = tt.Click(label(1))
+	if model.Options().ActiveScheme != 0 {
+		t.Fatalf("activeScheme = %d while elevating, want 0", model.Options().ActiveScheme)
+	}
+	if len(backend.commits) != 0 {
+		t.Errorf("commits = %d while elevating, want 0", len(backend.commits))
+	}
+	if !tt.Checked(label(0)) || tt.Checked(label(1)) {
+		t.Errorf("checked state changed while elevating: checked0=%v checked1=%v",
+			tt.Checked(label(0)), tt.Checked(label(1)))
+	}
+}
+
+func TestFailedSaveRollsBackSchemeSelection(t *testing.T) {
+	model, backend := newTestModel(t, settings.Default(), false)
+	backend.failErr = errors.New("disk full")
+	tt := newTester(t, model)
+
+	names := i18n.SchemeNames(i18n.ZhCn)
+	label := func(i int) string {
+		return i18n.AccessibilityScheme(i18n.ZhCn, i+1, names[i])
+	}
+
+	if err := tt.Click(label(1)); err != nil {
+		t.Fatal(err)
+	}
+	if model.Options().ActiveScheme != 0 {
+		t.Errorf("options changed despite failed save: activeScheme = %d", model.Options().ActiveScheme)
+	}
+	if got := model.activeScheme.Peek(); got != 0 {
+		t.Errorf("activeScheme signal = %d after failed save, want 0", got)
+	}
+	if !tt.Checked(label(0)) || tt.Checked(label(1)) {
+		t.Errorf("scheme checked state did not roll back: checked0=%v checked1=%v",
+			tt.Checked(label(0)), tt.Checked(label(1)))
+	}
+	if !tt.HasText("保存失败：disk full") {
+		t.Errorf("missing error notice; texts: %q", tt.Texts())
+	}
+	if len(backend.commits) != 0 {
+		t.Errorf("commits recorded on failure: %+v", backend.commits)
+	}
+
+	// Retry via keyboard once saving works again.
+	backend.failErr = nil
+	if err := tt.Focus(label(0)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyRight)
+	if len(backend.commits) != 1 || backend.commits[0].ActiveScheme != 1 {
+		t.Fatalf("commits = %+v, want active scheme 1", backend.commits)
+	}
+	if !tt.Checked(label(1)) || tt.Checked(label(0)) {
+		t.Errorf("scheme checked state not updated on retry: checked0=%v checked1=%v",
+			tt.Checked(label(0)), tt.Checked(label(1)))
+	}
+	if !tt.HasText("设置已保存") {
+		t.Error("saved notice missing after retry")
+	}
+}
+
 func TestFailedColorChangeRevertsColorSignal(t *testing.T) {
 	model, backend := newTestModel(t, settings.Default(), false)
 	tt := newTester(t, model)
