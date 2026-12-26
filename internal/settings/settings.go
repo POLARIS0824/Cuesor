@@ -57,7 +57,7 @@ func DefaultWindowSize() WindowSize {
 	return WindowSize{Width: 880, Height: 600}
 }
 
-var MinWindowSize = WindowSize{Width: 760, Height: 520}
+var MinWindowSize = WindowSize{Width: 320, Height: 256}
 
 // LoadWindowSize reads the legacy window.json used for the initial window size.
 // MyGo's StateKey persists later sizes in window-state.json.

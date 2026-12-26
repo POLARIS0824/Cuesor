@@ -335,6 +335,50 @@ func TestWindowSizeRoundTripsAndRestoresWithinTheAvailableDisplay(t *testing.T) 
 	}
 }
 
+func TestWindowSizeAcceptsMinimumReflowBoundsAndRejectsSmaller(t *testing.T) {
+	if MinWindowSize != (WindowSize{Width: 320, Height: 256}) {
+		t.Fatalf("MinWindowSize = %+v, want 320x256", MinWindowSize)
+	}
+	if DefaultWindowSize() != (WindowSize{Width: 880, Height: 600}) {
+		t.Fatalf("DefaultWindowSize() = %+v, want 880x600", DefaultWindowSize())
+	}
+
+	dir := tempDir(t)
+	minSize := WindowSize{Width: 320, Height: 256}
+	if err := WriteJSON(filepath.Join(dir, "window.json"), minSize); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadWindowSize(dir); got != minSize {
+		t.Errorf("LoadWindowSize(320x256) = %+v, want %+v", got, minSize)
+	}
+
+	for _, tooSmall := range []WindowSize{
+		{Width: 319, Height: 256},
+		{Width: 320, Height: 255},
+		{Width: 200, Height: 180},
+	} {
+		if err := WriteJSON(filepath.Join(dir, "window.json"), tooSmall); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadWindowSize(dir); got != DefaultWindowSize() {
+			t.Errorf("LoadWindowSize(%+v) = %+v, want default %+v", tooSmall, got, DefaultWindowSize())
+		}
+	}
+
+	if got := minSize.Constrained(800, 600); got != minSize {
+		t.Errorf("320x256.Constrained(800, 600) = %+v, want %+v", got, minSize)
+	}
+	if got := minSize.Constrained(320, 256); got != minSize {
+		t.Errorf("320x256.Constrained(320, 256) = %+v, want %+v", got, minSize)
+	}
+	if got := (WindowSize{Width: 200, Height: 180}).Constrained(800, 600); got != minSize {
+		t.Errorf("200x180.Constrained(800, 600) = %+v, want %+v", got, minSize)
+	}
+	if got := DefaultWindowSize().Constrained(240, 200); got != minSize {
+		t.Errorf("default.Constrained(240, 200) = %+v, want %+v", got, minSize)
+	}
+}
+
 func TestAdminSettingsPersistAndDefaultProperly(t *testing.T) {
 	dir := tempDir(t)
 	loaded, err := Load(dir)
