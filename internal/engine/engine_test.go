@@ -316,7 +316,7 @@ func TestCollectCandidatesMemoizesAncestryAndSkipsKnownShellWalk(t *testing.T) {
 
 	// Verify known shells skip parent walking completely.
 	knownOnly := map[uint32]procInfo{
-		1:  {parent: 0, name: "System"},
+		1:  {parent: 0, name: "WindowsTerminal.exe"},
 		10: {parent: 1, name: "pwsh.exe"},
 		11: {parent: 10, name: "cmd.exe"},
 	}
@@ -536,6 +536,9 @@ func TestStatefulDiscovererSteadyStateZeroAttachAndEviction(t *testing.T) {
 	env.freeConsoleCalls = 0
 	env.elevatedCalls = make(map[uint32]int)
 	env.entries = append(env.entries, winapi.ProcessEntry{PID: 102, ParentPID: 100, Name: "rustc.exe"})
+	env.pidConsole[102] = 1000
+	env.consoleClient[1000] = append(env.consoleClient[1000], 102)
+	env.createdAt[102] = 120
 
 	report2, err := discoverer.discoverReport()
 	if err != nil {
