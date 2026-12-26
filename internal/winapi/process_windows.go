@@ -174,37 +174,95 @@ type Sample struct {
 	Mode  ime.Mode
 }
 
-// SampleWindow samples the IME mode of the foreground window only when host
-// is that foreground Windows Terminal window.
-func SampleWindow(host windows.HWND) Sample {
+// WindowSampler caches the last verified Windows Terminal host handle so
+// repeated polls avoid redundant IsTerminal process queries.
+type WindowSampler struct {
+	verifiedHost  windows.HWND
+	currentFocus  func() (Focus, bool)
+	isTerminal    func(windows.HWND) bool
+	defaultIMEWnd func(windows.HWND) windows.HWND
+	queryIME      func(windows.HWND, uintptr) (uintptr, bool)
+}
+
+// NewWindowSampler returns a WindowSampler pre-seeded with an already verified
+// Windows Terminal host handle (or 0 if none has been verified yet).
+func NewWindowSampler(verifiedHost windows.HWND) *WindowSampler {
+	return &WindowSampler{
+		verifiedHost:  verifiedHost,
+		currentFocus:  CurrentFocus,
+		isTerminal:    IsTerminal,
+		defaultIMEWnd: immGetDefaultIMEWnd,
+		queryIME:      query,
+	}
+}
+
+// Sample samples the IME mode of the foreground window only when host is that
+// foreground Windows Terminal window.
+func (s *WindowSampler) Sample(host windows.HWND) Sample {
 	result := Sample{Mode: ime.Unknown}
-	focus, ok := CurrentFocus()
+	if host == 0 {
+		return result
+	}
+	currentFocus := s.currentFocus
+	if currentFocus == nil {
+		currentFocus = CurrentFocus
+	}
+	focus, ok := currentFocus()
 	if !ok {
 		return result
 	}
 	result.Focus = &focus
-	if host != focus.Foreground || !IsTerminal(focus.Foreground) {
+	if host != focus.Foreground {
 		return result
+	}
+	if host != s.verifiedHost {
+		isTerminal := s.isTerminal
+		if isTerminal == nil {
+			isTerminal = IsTerminal
+		}
+		if !isTerminal(host) {
+			return result
+		}
+		s.verifiedHost = host
 	}
 	language := uint16(focus.Layout & 0xFFFF)
 	var open, conversion *uintptr
+	queriedIME := false
 	if language == 0x0804 {
-		imeWnd := immGetDefaultIMEWnd(focus.Focused)
+		defaultIMEWnd := s.defaultIMEWnd
+		if defaultIMEWnd == nil {
+			defaultIMEWnd = immGetDefaultIMEWnd
+		}
+		imeWnd := defaultIMEWnd(focus.Focused)
 		if imeWnd != 0 {
-			if value, ok := query(imeWnd, imcGetOpenStatus); ok {
+			queryIME := s.queryIME
+			if queryIME == nil {
+				queryIME = query
+			}
+			queriedIME = true
+			if value, ok := queryIME(imeWnd, imcGetOpenStatus); ok {
 				open = &value
 				if value != 0 {
-					if value, ok := query(imeWnd, imcGetConversionMode); ok {
+					if value, ok := queryIME(imeWnd, imcGetConversionMode); ok {
 						conversion = &value
 					}
 				}
 			}
 		}
 	}
-	if after, ok := CurrentFocus(); ok && after == focus {
-		result.Mode = ime.Classify(language, open, conversion)
+	if queriedIME {
+		if after, ok := currentFocus(); !ok || after != focus {
+			return result
+		}
 	}
+	result.Mode = ime.Classify(language, open, conversion)
 	return result
+}
+
+// SampleWindow samples the IME mode of the foreground window only when host
+// is that foreground Windows Terminal window.
+func SampleWindow(host windows.HWND) Sample {
+	return NewWindowSampler(0).Sample(host)
 }
 
 // ConsoleProcesses lists the processes attached to the current console. The
