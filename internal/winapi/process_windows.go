@@ -285,15 +285,6 @@ func ConsoleProcesses() []uint32 {
 	return buffer[:count]
 }
 
-// DoubleClickTime returns the system double-click interval in milliseconds.
-func DoubleClickTime() uint32 {
-	r1, _, _ := procGetDoubleClickTime.Call()
-	if r1 == 0 {
-		return 500
-	}
-	return uint32(r1)
-}
-
 // ShowError shows a modal error message box.
 func ShowError(message string) {
 	r1, _, _ := procMessageBoxW.Call(

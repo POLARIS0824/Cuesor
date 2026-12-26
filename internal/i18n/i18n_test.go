@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -36,6 +37,19 @@ func TestMessagesRenderNonEmptyForAllLocales(t *testing.T) {
 			if name == "" {
 				t.Errorf("locale %s scheme %d is empty", locale, index)
 			}
+		}
+	}
+}
+
+func TestTrayTooltipDescribesSingleClick(t *testing.T) {
+	for _, locale := range []Locale{ZhCn, EnUs} {
+		tooltip := TrayTooltip(locale)
+		if tooltip == "" {
+			t.Errorf("locale %s TrayTooltip is empty", locale)
+		}
+		lower := strings.ToLower(tooltip)
+		if strings.Contains(lower, "double") || strings.Contains(tooltip, "双击") {
+			t.Errorf("locale %s TrayTooltip = %q, must not reference double-clicking", locale, tooltip)
 		}
 	}
 }

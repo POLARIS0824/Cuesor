@@ -106,3 +106,18 @@ func TestCommitRollsBackAutoStartWhenAdminRegistryFails(t *testing.T) {
 		t.Errorf("settings changed despite error: %+v", loaded)
 	}
 }
+
+func TestOnTrayClickShowsWindowOnSingleActivation(t *testing.T) {
+	app := newTestApp(t)
+	if app.showPending {
+		t.Fatal("showPending = true before tray click, want false")
+	}
+	app.onTrayClick()
+	if !app.showPending {
+		t.Fatal("showPending = false after single tray click, want true")
+	}
+	app.onTrayClick()
+	if !app.showPending {
+		t.Fatal("showPending = false after repeated tray click, want true")
+	}
+}
