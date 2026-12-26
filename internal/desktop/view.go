@@ -49,7 +49,6 @@ var (
 			s.Background(s.Palette.Selection),
 		),
 	)
-	chipStyle      = s.Of(s.Width(12), s.Height(12), s.Radius(3))
 	separatorStyle = s.Of(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 )
 
@@ -225,12 +224,12 @@ func (m *ViewModel) Render() {
 												ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
 													ui.Text(name).Style(s.NoWrap(true), s.SingleLine(true))
 													ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Shrink(0)).Children(func() {
-														ui.Box().Style(chipStyle, s.Background(func() s.Color {
+														framedColorPreview(12, 12, 3, func() s.Color {
 															return s.Hex(m.schemes.Get()[i].ChineseColor)
-														}))
-														ui.Box().Style(chipStyle, s.Background(func() s.Color {
+														})
+														framedColorPreview(12, 12, 3, func() s.Color {
 															return s.Hex(m.schemes.Get()[i].EnglishColor)
-														}))
+														})
 													})
 												})
 											})
@@ -427,15 +426,11 @@ func (m *ViewModel) colorEditor(chinese bool) {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Text(">").Style(mutedStyle).AccessHidden(true)
 				ui.Text(sample)
-				ui.Box().Style(s.Width(8), s.Height(20), s.Background(func() s.Color {
-					return colorSignal.Get()
-				}))
+				framedColorPreview(8, 20, 1, colorSignal.Get)
 			})
 		})
 		ui.Row().Style(colorRowStyle).Children(func() {
-			ui.Box().Style(s.Width(14), s.Height(14), s.Radius(4), s.Background(func() s.Color {
-				return colorSignal.Get()
-			}))
+			framedColorPreview(14, 14, 4, colorSignal.Get)
 			ui.Text(func() string { return colorHex6(colorSignal.Get()) })
 			ui.Spacer()
 			ui.ColorWell(colorSignal).
@@ -447,5 +442,29 @@ func (m *ViewModel) colorEditor(chinese bool) {
 					ui.Text(i18n.ColorCustomButton(locale)).Style(s.FontSize(12), s.NoWrap(true))
 				})
 		})
+	})
+}
+
+// framedColorPreview renders a color chip, swatch, or cursor preview bar with
+// an adaptive high-contrast inner boundary (WCAG 2.2 SC 1.4.11, G207/G209)
+// inside a theme-aware outer frame that maintains >= 3.0:1 contrast against
+// both Light and Dark surfaces.
+func framedColorPreview(width, height, radius float32, color func() s.Color) {
+	ui.Box().Style(
+		s.BorderWidth(1),
+		s.BorderColor(swatchOuterBorderColor),
+		s.Radius(radius+1),
+		s.Shrink(0),
+	).Children(func() {
+		ui.Box().Style(
+			s.Width(width),
+			s.Height(height),
+			s.Radius(radius),
+			s.BorderWidth(1),
+			s.BorderColor(func() s.Color {
+				return contrastingBoundary(color())
+			}),
+			s.Background(color),
+		)
 	})
 }
