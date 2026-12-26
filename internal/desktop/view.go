@@ -65,6 +65,8 @@ type alertInfo struct {
 // Render builds the native-UI view. It runs once per window; signals drive
 // every value that changes afterwards.
 func (m *ViewModel) Render() {
+	bindThemes()
+
 	locale := m.locale
 	names := i18n.SchemeNames(locale)
 
