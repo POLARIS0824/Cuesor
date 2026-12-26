@@ -35,7 +35,20 @@ var (
 	)
 	colorRowStyle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10))
 	schemeRowStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Gap(8))
-	schemeBtnStyle = s.Of(s.Grow(1), s.Shrink(1), s.MinWidth(0))
+	schemeBtnStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
+		s.Grow(1), s.Shrink(1), s.MinWidth(0),
+		s.Padding(6, 14), s.Radius(6),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Checked(
+			s.BorderWidth(1, 1, 3, 1),
+			s.FontWeight(s.Semibold),
+			s.BorderColor(s.Palette.Accent),
+			s.Background(s.Palette.Selection),
+		),
+	)
 	chipStyle      = s.Of(s.Width(12), s.Height(12), s.Radius(3))
 	separatorStyle = s.Of(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 )
@@ -74,6 +87,16 @@ func (m *ViewModel) Render() {
 		next.Appearance = appearanceFromIndex(v)
 		if !m.Persist(next) {
 			m.appearance.Set(appearanceIndex(m.options.Appearance))
+		}
+	})
+	ui.Watch(func() int { return m.activeScheme.Get() }, func(v, _ int) {
+		if v == m.options.ActiveScheme {
+			return
+		}
+		next := m.options
+		next.SelectScheme(v)
+		if !m.Persist(next) {
+			m.activeScheme.Set(m.options.ActiveScheme)
 		}
 	})
 	ui.Watch(func() bool { return m.autoStart.Get() }, func(v, _ bool) {
@@ -174,22 +197,16 @@ func (m *ViewModel) Render() {
 							}).
 							OnClick(m.resetActiveScheme)
 					})
-					ui.Row().Style(schemeRowStyle).
-						Role(ui.RoleRadioGroup).
+					seg := ui.SegmentedBase(m.activeScheme)
+					seg.Group.Style(schemeRowStyle).
 						Label(i18n.SchemeSelectorTitle(locale)).
 						Children(func() {
 							for index := range names {
 								i := index
 								name := names[i]
-								ui.Button("").Label(i18n.AccessibilityScheme(locale, i+1, name)).
-									Role(ui.RoleRadio).
-									Style(schemeBtnStyle,
-										s.When(func() bool { return m.activeScheme.Get() == i },
-											s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection)),
-									).
+								seg.Segment().Label(i18n.AccessibilityScheme(locale, i+1, name)).
+									Style(schemeBtnStyle).
 									Disabled(func() bool { return m.elevating.Get() }).
-									Checked(func() bool { return m.activeScheme.Get() == i }).
-									OnClick(func() { m.selectScheme(i) }).
 									Children(func() {
 										ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
 											ui.Text(name).Style(s.NoWrap(true), s.SingleLine(true))
