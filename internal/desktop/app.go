@@ -34,9 +34,6 @@ type App struct {
 	// showPending remembers a second-instance activation that arrived before
 	// the window existed.
 	showPending bool
-	// lastTrayClick distinguishes the double click that opens the window from
-	// a single click, matching earlier releases.
-	lastTrayClick time.Time
 
 	controllerStop windows.Handle
 	controllerDone chan struct{}
@@ -208,14 +205,7 @@ func (a *App) backgroundLaunched() bool {
 }
 
 func (a *App) onTrayClick() {
-	now := time.Now()
-	interval := time.Duration(winapi.DoubleClickTime()) * time.Millisecond
-	if !a.lastTrayClick.IsZero() && now.Sub(a.lastTrayClick) <= interval {
-		a.lastTrayClick = time.Time{}
-		a.ShowWindow()
-		return
-	}
-	a.lastTrayClick = now
+	a.ShowWindow()
 }
 
 func (a *App) onTrayRightClick() {

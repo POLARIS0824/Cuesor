@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/POLARIS0824/Cuesor/internal/ime"
 )
@@ -243,6 +244,100 @@ func Parse(data []byte) (Settings, error) {
 	if err := value.Validate(); err != nil {
 		return Settings{}, err
 	}
+	return value, nil
+}
+
+var (
+	readSettingsFile = os.ReadFile
+	parseSettings    = Parse
+)
+
+type fileStamp struct {
+	exists  bool
+	modTime time.Time
+	size    int64
+}
+
+func (a fileStamp) equal(b fileStamp) bool {
+	if a.exists != b.exists {
+		return false
+	}
+	if !a.exists {
+		return true
+	}
+	return a.size == b.size && a.modTime.Equal(b.modTime)
+}
+
+// Loader caches parsed settings.json data across repeated polls and only
+// re-reads and re-parses the file when its metadata changes.
+type Loader struct {
+	directory string
+	path      string
+	loaded    bool
+	cached    Settings
+	stamp     fileStamp
+}
+
+// NewLoader returns a cached settings loader for directory.
+func NewLoader(directory string) *Loader {
+	return &Loader{
+		directory: directory,
+		path:      filepath.Join(directory, "settings.json"),
+	}
+}
+
+// Load returns the current settings for the loader's directory, reusing the
+// cached Settings when settings.json metadata is unchanged.
+func (l *Loader) Load() (Settings, error) {
+	path := l.path
+	if path == "" {
+		path = filepath.Join(l.directory, "settings.json")
+	}
+
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		nextStamp := fileStamp{exists: false}
+		if l.loaded && l.stamp.equal(nextStamp) {
+			return l.cached, nil
+		}
+		value := Default()
+		l.cached = value
+		l.stamp = nextStamp
+		l.loaded = true
+		return value, nil
+	}
+	if err != nil {
+		return Settings{}, err
+	}
+
+	nextStamp := fileStamp{
+		exists:  true,
+		modTime: info.ModTime(),
+		size:    info.Size(),
+	}
+	if l.loaded && l.stamp.equal(nextStamp) {
+		return l.cached, nil
+	}
+
+	bytes, err := readSettingsFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		value := Default()
+		l.cached = value
+		l.stamp = fileStamp{exists: false}
+		l.loaded = true
+		return value, nil
+	}
+	if err != nil {
+		return Settings{}, err
+	}
+
+	value, err := parseSettings(bytes)
+	if err != nil {
+		return Settings{}, err
+	}
+	l.cached = value
+	l.stamp = nextStamp
+	l.loaded = true
 	return value, nil
 }
 
