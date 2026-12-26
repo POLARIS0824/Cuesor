@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/POLARIS0824/Cuesor/internal/ime"
 )
@@ -282,8 +283,28 @@ func (s Settings) Save(directory string) error {
 }
 
 func DataDirectory() (string, error) {
+	elevated, err := currentProcessElevated()
+	if err != nil || elevated {
+		local, knownErr := knownLocalAppData()
+		if knownErr != nil {
+			return "", fmt.Errorf("resolve LocalAppData known folder: %w", knownErr)
+		}
+		local = strings.TrimSpace(local)
+		if local == "" {
+			return "", errors.New("LocalAppData known folder is unavailable")
+		}
+		return filepath.Join(filepath.Clean(local), "Cuesor"), nil
+	}
 	if value, ok := os.LookupEnv("CUESOR_DATA_DIR"); ok {
-		return filepath.FromSlash(value), nil
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			return "", errors.New("CUESOR_DATA_DIR must not be empty")
+		}
+		cleaned := filepath.Clean(filepath.FromSlash(trimmed))
+		if !filepath.IsAbs(cleaned) {
+			return "", fmt.Errorf("CUESOR_DATA_DIR must be an absolute path: %q", value)
+		}
+		return cleaned, nil
 	}
 	local := os.Getenv("LOCALAPPDATA")
 	if local == "" {

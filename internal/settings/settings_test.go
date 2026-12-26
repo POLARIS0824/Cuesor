@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -366,5 +367,140 @@ func TestLegacyObsidianFieldIsIgnored(t *testing.T) {
 	}
 	if loaded != Default() {
 		t.Errorf("loaded = %+v, want default", loaded)
+	}
+}
+
+func stubDataDirectoryHooks(t *testing.T, elevated func() (bool, error), knownFolder func() (string, error)) {
+	t.Helper()
+	origElevated := currentProcessElevated
+	origKnown := knownLocalAppData
+	if elevated != nil {
+		currentProcessElevated = elevated
+	}
+	if knownFolder != nil {
+		knownLocalAppData = knownFolder
+	}
+	t.Cleanup(func() {
+		currentProcessElevated = origElevated
+		knownLocalAppData = origKnown
+	})
+}
+
+func TestDataDirectoryIgnoresOverrideAndEnvLocalAppDataWhenElevated(t *testing.T) {
+	t.Setenv("CUESOR_DATA_DIR", `C:\Redirected\Cuesor`)
+	t.Setenv("LOCALAPPDATA", `C:\Forged\LocalAppData`)
+	stubDataDirectoryHooks(
+		t,
+		func() (bool, error) { return true, nil },
+		func() (string, error) { return `C:\Users\Admin\AppData\Local`, nil },
+	)
+
+	got, err := DataDirectory()
+	if err != nil {
+		t.Fatalf("DataDirectory() error = %v", err)
+	}
+	want := filepath.Join(`C:\Users\Admin\AppData\Local`, "Cuesor")
+	if got != want {
+		t.Fatalf("DataDirectory() = %q, want %q", got, want)
+	}
+}
+
+func TestDataDirectoryFailsClosedWhenElevationCheckFails(t *testing.T) {
+	t.Setenv("CUESOR_DATA_DIR", `C:\Redirected\Cuesor`)
+	t.Setenv("LOCALAPPDATA", `C:\Forged\LocalAppData`)
+	stubDataDirectoryHooks(
+		t,
+		func() (bool, error) { return false, errors.New("access denied") },
+		func() (string, error) { return `C:\Users\Admin\AppData\Local`, nil },
+	)
+
+	got, err := DataDirectory()
+	if err != nil {
+		t.Fatalf("DataDirectory() error = %v", err)
+	}
+	want := filepath.Join(`C:\Users\Admin\AppData\Local`, "Cuesor")
+	if got != want {
+		t.Fatalf("DataDirectory() = %q, want %q", got, want)
+	}
+}
+
+func TestDataDirectoryReturnsErrorWhenElevatedKnownFolderFails(t *testing.T) {
+	t.Setenv("CUESOR_DATA_DIR", `C:\Redirected\Cuesor`)
+	t.Setenv("LOCALAPPDATA", `C:\Forged\LocalAppData`)
+	stubDataDirectoryHooks(
+		t,
+		func() (bool, error) { return true, nil },
+		func() (string, error) { return "", errors.New("known folder failed") },
+	)
+
+	if got, err := DataDirectory(); err == nil {
+		t.Fatalf("DataDirectory() = %q, nil; want error", got)
+	}
+}
+
+func TestDataDirectoryRejectsEmptyAndRelativeOverrideWhenNotElevated(t *testing.T) {
+	stubDataDirectoryHooks(
+		t,
+		func() (bool, error) { return false, nil },
+		func() (string, error) { return `C:\Users\Standard\AppData\Local`, nil },
+	)
+
+	invalid := []string{
+		"",
+		"   \t\n  ",
+		".",
+		"relative/dir",
+		"./data",
+		"../escape",
+		`\drive-relative\dir`,
+		`C:drive-relative\dir`,
+	}
+	for _, value := range invalid {
+		t.Run("value="+value, func(t *testing.T) {
+			t.Setenv("CUESOR_DATA_DIR", value)
+			if got, err := DataDirectory(); err == nil {
+				t.Fatalf("DataDirectory() with %q = %q, nil; want error", value, got)
+			}
+		})
+	}
+}
+
+func TestDataDirectoryNormalizesValidAbsoluteOverrideWhenNotElevated(t *testing.T) {
+	stubDataDirectoryHooks(
+		t,
+		func() (bool, error) { return false, nil },
+		func() (string, error) { return `C:\Users\Standard\AppData\Local`, nil },
+	)
+
+	t.Setenv("CUESOR_DATA_DIR", "  C:/Users/Alice/Cuesor/../CuesorData//  ")
+	got, err := DataDirectory()
+	if err != nil {
+		t.Fatalf("DataDirectory() error = %v", err)
+	}
+	want := filepath.Clean(`C:\Users\Alice\CuesorData`)
+	if got != want {
+		t.Fatalf("DataDirectory() = %q, want %q", got, want)
+	}
+}
+
+func TestDataDirectoryUsesLocalAppDataWhenNotElevatedAndOverrideUnset(t *testing.T) {
+	stubDataDirectoryHooks(
+		t,
+		func() (bool, error) { return false, nil },
+		func() (string, error) { return `C:\Users\Known\AppData\Local`, nil },
+	)
+	t.Setenv("CUESOR_DATA_DIR", "")
+	if err := os.Unsetenv("CUESOR_DATA_DIR"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LOCALAPPDATA", `C:\Users\Standard\AppData\Local`)
+
+	got, err := DataDirectory()
+	if err != nil {
+		t.Fatalf("DataDirectory() error = %v", err)
+	}
+	want := filepath.Join(`C:\Users\Standard\AppData\Local`, "Cuesor")
+	if got != want {
+		t.Fatalf("DataDirectory() = %q, want %q", got, want)
 	}
 }
