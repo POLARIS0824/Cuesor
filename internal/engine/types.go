@@ -5,6 +5,39 @@
 // input method.
 package engine
 
+import (
+	"crypto/rand"
+	"encoding/hex"
+
+	"github.com/POLARIS0824/Cuesor/internal/winapi"
+)
+
+const stopNonceBytes = 16
+
+// GenerateStopNonce returns a 128-bit random lowercase hex nonce for a
+// controller's named stop event.
+func GenerateStopNonce() (string, error) {
+	var raw [stopNonceBytes]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(raw[:]), nil
+}
+
+// ValidStopNonce reports whether nonce is a 128-bit lowercase hex string.
+func ValidStopNonce(nonce string) bool {
+	if len(nonce) != stopNonceBytes*2 {
+		return false
+	}
+	for i := 0; i < len(nonce); i++ {
+		c := nonce[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
 // ConsoleSession identifies one Windows Terminal console and its shell.
 type ConsoleSession struct {
 	ShellPID uint32  `json:"shell_pid"`
@@ -53,6 +86,6 @@ func normalizeStrings(values []string) []string {
 
 // StopEventName is the named event the app signals on shutdown so workers
 // attached to terminals release their cursor colors before the process exits.
-func StopEventName(identity string) string {
-	return "Local\\Cuesor-stop-" + identity
+func StopEventName(identity, nonce string) string {
+	return winapi.KernelObjectNamespacePrefix() + "Cuesor-stop-" + identity + "-" + nonce
 }

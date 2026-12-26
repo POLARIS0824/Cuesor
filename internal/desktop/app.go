@@ -246,13 +246,19 @@ func (a *App) startController() {
 		return
 	}
 	var stop windows.Handle
-	if identity, identityErr := winapi.Identity(); identityErr == nil {
-		if h, eventErr := windows.CreateEvent(nil, 1, 0, winapi.UTF16Ptr(engine.StopEventName(identity))); eventErr == nil {
+	stopNonce, nonceErr := engine.GenerateStopNonce()
+	sa, saErr := winapi.KernelObjectSecurityAttributes()
+	if identity, identityErr := winapi.Identity(); identityErr == nil && nonceErr == nil && saErr == nil {
+		if h, eventErr := winapi.CreateExclusiveEvent(sa, 1, 0, engine.StopEventName(identity, stopNonce)); eventErr == nil {
 			stop = h
+		} else if fresh, freshErr := engine.GenerateStopNonce(); freshErr == nil {
+			// Avoid passing a collided/squatted stop nonce to workers when
+			// falling back to an unnamed event.
+			stopNonce = fresh
 		}
 	}
 	if stop == 0 {
-		stop, err = windows.CreateEvent(nil, 1, 0, nil)
+		stop, err = winapi.CreateExclusiveEvent(sa, 1, 0, "")
 		if err != nil {
 			_ = windows.CloseHandle(self)
 			a.model.MarkControllerStopped()
@@ -269,6 +275,7 @@ func (a *App) startController() {
 			Directory:        a.dir,
 			ControllerHandle: self,
 			StopEvent:        stop,
+			StopNonce:        stopNonce,
 			OnStatus: func(status engine.RuntimeStatus) {
 				if a.win != nil {
 					a.win.Update(func() { a.model.UpdateRuntime(status) })

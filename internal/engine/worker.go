@@ -23,6 +23,7 @@ type WorkerArgs struct {
 	ShellPID      uint32
 	ShellCreated  uint64
 	Console       uintptr
+	StopNonce     string
 }
 
 var (
@@ -44,6 +45,9 @@ func consoleCtrlHandler() uintptr {
 // RunWorker attaches to the shell's console and keeps its cursor color in
 // sync with the IME mode until the controller, the shell, or the session ends.
 func RunWorker(args WorkerArgs) error {
+	if !ValidStopNonce(args.StopNonce) {
+		return errors.New("invalid stop event nonce")
+	}
 	controller, err := checkedProcess(args.ControllerPID, args.Created)
 	if err != nil {
 		return err
@@ -59,11 +63,14 @@ func RunWorker(args WorkerArgs) error {
 	if err != nil {
 		return err
 	}
-	mutexName := fmt.Sprintf(`Local\Cuesor-auto-%s-%d-%d`, identity, args.Console, args.ShellCreated)
-	mutex, err := windows.CreateMutex(nil, false, winapi.UTF16Ptr(mutexName))
+	sa, err := winapi.KernelObjectSecurityAttributes()
+	if err != nil {
+		return err
+	}
+	mutexName := fmt.Sprintf(`%sCuesor-auto-%s-%d-%d`, winapi.KernelObjectNamespacePrefix(), identity, args.Console, args.ShellCreated)
+	mutex, err := winapi.CreateExclusiveMutex(sa, false, mutexName)
 	if err != nil {
 		if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
-			closeHandle(mutex)
 			return nil
 		}
 		return err
@@ -96,12 +103,12 @@ func RunWorker(args WorkerArgs) error {
 		return err
 	}
 	var stop windows.Handle
-	if handle, openErr := windows.OpenEvent(windows.SYNCHRONIZE, false, winapi.UTF16Ptr(StopEventName(identity))); openErr == nil {
+	if handle, openErr := openVerifiedEvent(StopEventName(identity, args.StopNonce)); openErr == nil {
 		stop = handle
 		defer func() { _ = windows.CloseHandle(stop) }()
 	}
 	readyName := readyEventName(identity, args.Console, args.ShellCreated)
-	ready, err := windows.CreateEvent(nil, 1, 0, winapi.UTF16Ptr(readyName))
+	ready, err := winapi.CreateExclusiveEvent(sa, 1, 0, readyName)
 	if err != nil {
 		return err
 	}
@@ -170,10 +177,4 @@ func RunWorker(args WorkerArgs) error {
 		_ = winapi.WriteSequence(ime.ResetCursor)
 	}
 	return nil
-}
-
-func closeHandle(h windows.Handle) {
-	if h != 0 && h != windows.InvalidHandle {
-		_ = windows.CloseHandle(h)
-	}
 }
