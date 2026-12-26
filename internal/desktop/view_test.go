@@ -631,6 +631,81 @@ func TestNarrowViewportReflowKeepsReadableControlsWithoutHorizontalOverflow(t *t
 	}
 }
 
+func TestContrastingBoundaryDefaultSchemes(t *testing.T) {
+	for i, scheme := range settings.DefaultSchemes() {
+		for _, tc := range []struct {
+			role string
+			hex  string
+		}{
+			{"chinese", scheme.ChineseColor},
+			{"english", scheme.EnglishColor},
+		} {
+			c := s.Hex(tc.hex)
+			boundary := contrastingBoundary(c)
+			if ratio := colorContrastRatio(c, boundary); ratio < minNonTextContrastRatio {
+				t.Errorf("scheme %d %s color %s: contrast against boundary %+v = %.2f:1, want >= %.1f:1",
+					i, tc.role, tc.hex, boundary, ratio, minNonTextContrastRatio)
+			}
+		}
+	}
+}
+
+func TestAdaptiveColorPreviewsAppearanceAndSchemeUpdates(t *testing.T) {
+	model, _ := newTestModel(t, settings.Default(), false)
+	tt := newTester(t, model)
+
+	// Switch across Light, Dark, and System appearances with matching tester theme.
+	for _, tc := range []struct {
+		label string
+		dark  bool
+	}{
+		{i18n.AppearanceLight(i18n.ZhCn), false},
+		{i18n.AppearanceDark(i18n.ZhCn), true},
+		{i18n.AppearanceSystem(i18n.ZhCn), false},
+	} {
+		tt.SetDark(tc.dark)
+		if err := tt.Click(tc.label); err != nil {
+			t.Fatalf("click %q: %v", tc.label, err)
+		}
+		tt.Frame()
+	}
+
+	// Cycle through all 6 default schemes in both Light and Dark themes.
+	names := i18n.SchemeNames(i18n.ZhCn)
+	defaults := settings.DefaultSchemes()
+	for _, dark := range []bool{false, true} {
+		tt.SetDark(dark)
+		for i, name := range names {
+			label := i18n.AccessibilityScheme(i18n.ZhCn, i+1, name)
+			if err := tt.Click(label); err != nil {
+				t.Fatalf("click scheme %d (%q) dark=%v: %v", i, label, dark, err)
+			}
+			tt.Frame()
+			if !tt.HasText(defaults[i].ChineseColor) || !tt.HasText(defaults[i].EnglishColor) {
+				t.Errorf("scheme %d colors (%s, %s) missing in dark=%v; texts: %q",
+					i, defaults[i].ChineseColor, defaults[i].EnglishColor, dark, tt.Texts())
+			}
+		}
+	}
+
+	// Apply extreme custom colors across Light and Dark themes.
+	for _, hex := range []string{"#000000", "#FFFFFF", "#808080", "#FFC53D", "#86EAD4"} {
+		model.chineseColor.Set(s.Hex(hex))
+		model.englishColor.Set(s.Hex(hex))
+		tt.SetDark(false)
+		tt.Frame()
+		tt.SetDark(true)
+		tt.Frame()
+		if !tt.HasText(hex) {
+			t.Errorf("custom color %s missing after render; texts: %q", hex, tt.Texts())
+		}
+	}
+
+	if untracked := tt.Untracked(); len(untracked) > 0 {
+		t.Errorf("untracked reads: %v", untracked)
+	}
+}
+
 func TestColorWellAccessibleNamesStartWithVisibleLabel(t *testing.T) {
 	for _, locale := range []i18n.Locale{i18n.ZhCn, i18n.EnUs} {
 		t.Run(string(locale), func(t *testing.T) {

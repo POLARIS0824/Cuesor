@@ -502,7 +502,7 @@ func DiscoverReport() (DiscoveryReport, error) {
 }
 
 func readyEventName(identity string, console uintptr, created uint64) string {
-	return fmt.Sprintf(`Local\Cuesor-auto-%s-%d-%d-ready`, identity, console, created)
+	return fmt.Sprintf(`%sCuesor-auto-%s-%d-%d-ready`, winapi.KernelObjectNamespacePrefix(), identity, console, created)
 }
 
 func readyName(session ConsoleSession) (string, error) {
@@ -513,12 +513,24 @@ func readyName(session ConsoleSession) (string, error) {
 	return readyEventName(identity, session.Console, session.Created), nil
 }
 
+func openVerifiedEvent(name string) (windows.Handle, error) {
+	handle, err := windows.OpenEvent(windows.SYNCHRONIZE|windows.READ_CONTROL, false, winapi.UTF16Ptr(name))
+	if err != nil {
+		return 0, err
+	}
+	if err := winapi.VerifyKernelObjectSecurity(handle); err != nil {
+		_ = windows.CloseHandle(handle)
+		return 0, err
+	}
+	return handle, nil
+}
+
 func isReady(session ConsoleSession) bool {
 	name, err := readyName(session)
 	if err != nil {
 		return false
 	}
-	handle, err := windows.OpenEvent(windows.SYNCHRONIZE, false, winapi.UTF16Ptr(name))
+	handle, err := openVerifiedEvent(name)
 	if err != nil {
 		return false
 	}
