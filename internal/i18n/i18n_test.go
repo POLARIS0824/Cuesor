@@ -53,3 +53,48 @@ func TestTrayTooltipDescribesSingleClick(t *testing.T) {
 		}
 	}
 }
+
+func TestAccessibilityCustomColorStartsWithVisibleLabel(t *testing.T) {
+	cases := []struct {
+		locale      Locale
+		wantChinese string
+		wantEnglish string
+	}{
+		{
+			locale:      ZhCn,
+			wantChinese: "自定义颜色，中文输入光标",
+			wantEnglish: "自定义颜色，英文输入光标",
+		},
+		{
+			locale:      EnUs,
+			wantChinese: "Custom color, Chinese input cursor",
+			wantEnglish: "Custom color, English input cursor",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(string(tc.locale), func(t *testing.T) {
+			button := ColorCustomButton(tc.locale)
+			visible := strings.TrimSuffix(button, "…")
+			if visible == button {
+				t.Fatalf("ColorCustomButton(%s) = %q, want trailing ellipsis", tc.locale, button)
+			}
+
+			gotChinese := AccessibilityCustomColor(tc.locale, ColorEditorChineseLabel(tc.locale))
+			if !strings.HasPrefix(gotChinese, visible) {
+				t.Errorf("AccessibilityCustomColor(%s, chinese) = %q, want prefix %q", tc.locale, gotChinese, visible)
+			}
+			if gotChinese != tc.wantChinese {
+				t.Errorf("AccessibilityCustomColor(%s, chinese) = %q, want %q", tc.locale, gotChinese, tc.wantChinese)
+			}
+
+			gotEnglish := AccessibilityCustomColor(tc.locale, ColorEditorEnglishLabel(tc.locale))
+			if !strings.HasPrefix(gotEnglish, visible) {
+				t.Errorf("AccessibilityCustomColor(%s, english) = %q, want prefix %q", tc.locale, gotEnglish, visible)
+			}
+			if gotEnglish != tc.wantEnglish {
+				t.Errorf("AccessibilityCustomColor(%s, english) = %q, want %q", tc.locale, gotEnglish, tc.wantEnglish)
+			}
+		})
+	}
+}
